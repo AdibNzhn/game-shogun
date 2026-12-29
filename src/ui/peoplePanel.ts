@@ -1,0 +1,116 @@
+import { gearLock, settlerCost } from '../game/commands';
+import { armyPower, maxSquads, musterable } from '../game/campaign';
+import { BUILDINGS, GEAR, GEAR_IDS, GOOD_IDS, SKILLS, TRAITS, UNITS } from '../game/data';
+import { bedCount } from '../game/rules';
+import type { GameState, GearDef, GearSlot, StatId, Villager } from '../game/types';
+import { carryLimit, GEAR_SLOTS, heroSpecOf, squadPower, unitClassOf, xpToNext } from '../game/villagers';
+import { villagerLook } from '../render/villageRenderer';
+import { giftLine, STAT_NAMES } from './buildingPanel';
+import { button, each, esc, good, icon, many, meter, price, tabs, when } from './html';
+import { picture } from './view';
+import type { Page } from './view';
+
+const SLOT_NAMES: Record<GearSlot, string> = { weapon: 'Weapon', armor: 'Armour', mount: 'Mount', pet: 'Companion' };
+const TABS = [['all', 'Everyone'], ['free', 'Free'], ['captains', 'Captains'], ['gear', 'Gear']] as const;
+
+export const face = ({ art }: Page, v: Villager, scale = 1): string => {
+  const look = villagerLook(v, 'stand');
+  look.load = null;
+  return picture(art, `v:${look.robe}:${look.hat}:${look.hair}:${look.skin}:${look.sword}`, art.walker(look), scale);
+};
+
+export function doing(s: GameState, v: Villager): string {
+  const post = v.workId === null ? undefined : s.buildings.find((b) => b.id === v.workId);
+  switch (v.task.kind) {
+    case 'away': return 'Away on a journey';
+    case 'rest': return 'Asleep at home';
+    case 'toHome': return 'Going home to rest';
+    case 'fetch': return `Fetching ${good(v.task.good)}`;
+    case 'deliver': return `Carrying ${v.task.qty}${good(v.task.good)}`;
+    default: return post ? `${v.task.kind === 'work' ? 'At' : 'Walking to'} the ${esc(BUILDINGS[post.kind].name.toLowerCase())}` : 'Free: carries goods';
+  }
+}
+
+/** What a piece of gear does, in a few words. */
+export function gearFacts(g: GearDef): string {
+  const pct = (n: number): string => `${n > 0 ? '+' : ''}${Math.round(n * 100)}%`;
+  const out: string[] = [];
+  if (g.unit) out.push(UNITS[g.unit].name);
+  if (g.attack) out.push(`+${g.attack} attack`);
+  if (g.defence) out.push(`+${g.defence} defence`);
+  if (g.speed) out.push(`${pct(g.speed)} speed`);
+  if (g.haul) out.push(`carries ${g.haul} more`);
+  if (g.workSpeed) out.push(`${pct(g.workSpeed)} work`);
+  if (g.antiCavalry) out.push(`${pct(g.antiCavalry)} against cavalry`);
+  if (g.morale) out.push(`+${g.morale} morale`);
+  if (g.loot) out.push(`${pct(g.loot)} finds`);
+  return out.join(', ');
+}
+
+export function peoplePanel(p: Page): string {
+  const { s, v } = p;
+  const captains = s.villagers.filter((o) => o.squad).length;
+  const list = v.peopleTab === 'free' ? s.villagers.filter((o) => o.workId === null) : v.peopleTab === 'captains' ? s.villagers.filter((o) => o.squad) : s.villagers;
+  const beds = bedCount(s);
+  return `
+    <p>${many(s.villagers.length, 'villager')} in ${many(beds, 'bed')}. ${captains} of ${maxSquads(s)} squads mustered, strength ${armyPower(musterable(s))}.</p>
+    ${button('settle', `${icon('people')}Welcome a settler<span class="costs">${price(s, { coins: settlerCost(s), goods: {} })}</span>`, { cls: 'btn main', off: s.villagers.length >= beds ? 'Every bed is taken. Build a farmhouse.' : null })}
+    ${when(s.villagers.length >= beds, () => '<p class="hint">Every bed is taken. Build a farmhouse to make room.</p>')}
+    ${tabs('peopleTab', TABS, v.peopleTab)}
+    ${v.peopleTab === 'gear' ? gearStore(p) : `
+      <div class="cards">${each(list.slice(0, v.shown), (o) => button('villager', `<span class="pic">${face(p, o, 1.5)}</span><span class="txt"><b>${esc(o.name)}${o.squad ? icon('renown', 'Captain') : ''}</b><small>Level ${o.level}. ${doing(s, o)}</small>${meter(o.stamina / 100, o.stamina < 25 ? 'red' : 'green', `Stamina ${Math.round(o.stamina)}`)}</span>`, { a: o.id, cls: 'card' }))}</div>
+      ${when(!list.length, () => `<p class="hint">${v.peopleTab === 'free' ? 'Everyone has a post. Free villagers carry goods between buildings, so keep a few.' : 'No captains yet. Open a villager and give them a squad.'}</p>`)}
+      ${when(list.length > v.shown, () => button('more', `Show more (${list.length - v.shown} left)`))}`}`;
+}
+
+function gearStore({ s }: Page): string {
+  const owned = GEAR_IDS.filter((id) => s.gear[id] > 0);
+  const row = (id: string, tail: string): string => `<li><span><b>${esc(GEAR[id].name)}</b><small>${esc(gearFacts(GEAR[id]))}</small></span>${tail}</li>`;
+  return `
+    <h3>In the store</h3>
+    ${owned.length ? `<ul class="rows">${each(owned, (id) => row(id, `<b>${s.gear[id]}</b>`))}</ul>` : '<p class="hint">Nothing spare. Make something below, then open a villager to equip it.</p>'}
+    ${each(GEAR_SLOTS.filter((x) => x !== 'pet'), (slot) => `<h3>${SLOT_NAMES[slot]}s</h3><ul class="rows">${each(GEAR_IDS.filter((id) => GEAR[id].slot === slot && GEAR[id].forged), (id) => {
+      const lock = gearLock(s, id);
+      return row(id, lock ? `<em>${esc(lock)}</em>` : button('makeGear', `Make<span class="costs">${price(s, GEAR[id].cost)}</span>`, { a: id, cls: 'btn small' }));
+    })}</ul>`)}`;
+}
+
+export function villagerPanel(p: Page): string {
+  const { s, v, art } = p;
+  const o = s.villagers.find((x) => x.id === v.villager);
+  if (!o) return '<p>That villager is gone.</p>';
+  const cls = unitClassOf(o);
+  const hero = heroSpecOf(s, o);
+  const post = o.workId === null ? undefined : s.buildings.find((b) => b.id === o.workId);
+  const next = xpToNext(o.level);
+  const gifts = GOOD_IDS.filter((g) => s.stock[g] >= 3);
+  const slot = v.slot;
+  return `
+    <div class="lead"><span class="pic big">${o.squad ? picture(art, `f:${cls}:${s.clanColour}`, art.portrait(cls, s.clanColour), 2) : face(p, o, 2)}</span><div>
+      <p class="lv">Level ${o.level}</p>
+      <p>${doing(s, o)}</p>
+      <label>Experience ${Math.floor(o.xp)} of ${next}</label>${meter(o.xp / next, 'gold')}
+      <label>Stamina ${Math.round(o.stamina)}</label>${meter(o.stamina / 100, o.stamina < 25 ? 'red' : 'green')}
+    </div></div>
+    <ul class="traits">${each(o.traits, (t) => `<li><b>${esc(TRAITS[t].name)}</b><small>${esc(TRAITS[t].note)}</small></li>`)}</ul>
+    <div class="stats">${each(Object.keys(STAT_NAMES) as StatId[], (k) => `<div><span>${STAT_NAMES[k]}</span><b>${o.stats[k]}</b>${meter(o.stats[k] / 40, 'blue')}</div>`)}</div>
+    <h3>Post</h3>
+    <div class="pair">${post ? `${button('building', esc(BUILDINGS[post.kind].name), { a: post.id })}${button('assign', 'Release', { a: o.id, b: '' })}` : `<p class="hint">Free to carry up to ${carryLimit(o)} goods at a time. Open a building to give ${esc(o.name)} a post.</p>`}${button('find', 'Show on map', { a: o.id })}</div>
+
+    <h3>Gear</h3>
+    <div class="slots">${each(GEAR_SLOTS, (k) => button('slot', `<small>${SLOT_NAMES[k]}</small><b>${o.gear[k] ? esc(GEAR[o.gear[k] as string].name) : 'Empty'}</b>`, { a: k, cls: 'slot', on: slot === k }))}</div>
+    ${when(slot, () => {
+      const k = slot as GearSlot;
+      const spare = GEAR_IDS.filter((id) => GEAR[id].slot === k && s.gear[id] > 0);
+      return `<ul class="rows">${when(o.gear[k], () => `<li><span><b>${esc(GEAR[o.gear[k] as string].name)}</b><small>${esc(gearFacts(GEAR[o.gear[k] as string]))}</small></span>${button('equip', 'Take off', { a: k, b: '', cls: 'btn small' })}</li>`)}
+        ${each(spare, (id) => `<li><span><b>${esc(GEAR[id].name)}</b><small>${esc(gearFacts(GEAR[id]))}</small></span>${button('equip', 'Equip', { a: k, b: id, cls: 'btn small' })}</li>`)}</ul>
+        ${when(!spare.length, () => `<p class="hint">${k === 'pet' ? 'Companions are found on expeditions or sold by caravans.' : 'None spare. Make some under People, Gear.'}</p>`)}`;
+    })}
+
+    <h3>In battle</h3>
+    <p>${esc(UNITS[cls].name)}, strength ${squadPower(hero)}, with ${many(hero.troops, 'soldier')}. <b>${esc(SKILLS[UNITS[cls].skill].name)}:</b> ${esc(SKILLS[UNITS[cls].skill].note)}</p>
+    ${button('squad', o.squad ? 'Leads a squad' : 'Lead a squad', { a: o.id, cls: 'btn toggle', on: o.squad })}
+
+    <h3>Gifts <small>three of anything; ${many(o.gifts, 'gift')} so far</small></h3>
+    <div class="chips">${each(gifts, (g) => button('gift', `${good(g)}<small>${giftLine(g)}</small>`, { a: o.id, b: g, cls: 'chip', label: `Give three ${g}` }))}</div>`;
+}

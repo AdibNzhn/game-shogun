@@ -1,0 +1,65 @@
+import { GOALS, RANKS } from '../game/data';
+import { CLANS } from '../game/data';
+import { forecast, musterable } from '../game/campaign';
+import { progressOf } from '../game/dailyLife';
+import { bedCount, dayOfSeason, mealsInStock, rankOf, seasonOf, yearOf } from '../game/rules';
+import type { GameState } from '../game/types';
+import { crest, weatherIcon } from './clansPanel';
+import { button, each, esc, icon, meter, num, price, when } from './html';
+import type { IconId } from '../render/icons';
+import type { PanelId, View } from './view';
+
+export function topBar(s: GameState, v: View): string {
+  const rank = rankOf(s.renown);
+  const next = RANKS[rank + 1];
+  const share = next ? (s.renown - RANKS[rank].renown) / (next.renown - RANKS[rank].renown) : 1;
+  const chip = (id: IconId, text: string, label: string, bad = false): string => `<li class="${bad ? 'bad' : ''}" title="${label}">${icon(id, label)}<b>${text}</b></li>`;
+  const hour = Math.floor(s.hour);
+  return `
+    <div class="crest">${crest(s.clanName, s.clanColour, 34)}<span><b>${esc(s.clanName)}</b><small>${RANKS[rank].name}</small>${meter(share, 'gold', next ? `${Math.floor(s.renown)} of ${next.renown} renown` : 'Highest rank')}</span></div>
+    <ul class="noren">
+      ${chip('coins', num(s.coins), 'Coins')}
+      ${chip('food', num(mealsInStock(s)), 'Meals in the store', s.hungry || mealsInStock(s) < s.villagers.length)}
+      ${chip('people', `${s.villagers.length}/${bedCount(s)}`, 'Villagers and beds')}
+      ${chip('insight', num(s.insight), 'Insight')}
+      ${chip('renown', num(s.renown), 'Renown')}
+    </ul>
+    <div class="clock">
+      <span class="date">${icon(weatherIcon(forecast(s)), 'Weather')}<span><b class="cap">${seasonOf(s.day)} ${dayOfSeason(s.day)}</b><small>Year ${yearOf(s.day)}, ${hour % 12 || 12}${hour < 12 ? ' am' : ' pm'}</small></span></span>
+      <span class="speeds" role="group" aria-label="Speed">${button('speed', icon('pause', 'Pause'), { a: 0, cls: 'sp', on: v.speed === 0 })}${each([1, 2, 4], (n) => button('speed', `${n}×`, { a: n, cls: 'sp', on: v.speed === n, label: `Speed ${n}` }))}</span>
+    </div>`;
+}
+
+const DOCK: [PanelId, IconId, string][] = [['build', 'hammer', 'Build'], ['people', 'people', 'People'], ['trade', 'trade', 'Trade'], ['study', 'insight', 'Study'], ['journeys', 'boots', 'Trips'], ['clans', 'map', 'Clans'], ['almanac', 'book', 'Guide'], ['settings', 'gear', 'Setup']];
+
+export function dock(s: GameState, v: View, studyReady: boolean): string {
+  const free = s.villagers.filter((o) => o.workId === null).length;
+  const badge: Partial<Record<PanelId, string>> = {
+    people: free ? String(free) : '',
+    trade: s.caravan || s.requests.some((r) => s.stock[r.good] >= r.qty) ? '!' : '',
+    study: studyReady ? '!' : '',
+    clans: s.raid ? '!' : '',
+  };
+  return each(DOCK, ([id, i, name]) => button('panel', `${icon(i)}<span>${name}</span>${badge[id] ? `<em>${badge[id]}</em>` : ''}`, { a: id, cls: 'dk', on: v.panel === id }));
+}
+
+export function goalCard(s: GameState, v: View): string {
+  const goal = GOALS[s.goal];
+  if (!goal) return '';
+  const now = Math.min(goal.check.count, progressOf(s, goal.check));
+  return `${button('goal', `<small>Next goal</small><b>${esc(goal.title)}</b><span>${now}/${goal.check.count}</span>`, { cls: 'goalhead', label: `Goal: ${goal.title}` })}
+    ${when(v.goalOpen, () => `<p>${esc(goal.hint)}</p><p class="costs">${price({ ...s, coins: Infinity }, { coins: goal.coins, goods: {} })}<span class="cost">${icon('renown', 'Renown')}${goal.renown}</span></p>`)}`;
+}
+
+export function raidCard(s: GameState): string {
+  if (!s.raid) return '';
+  const def = CLANS[s.raid.clan];
+  const ready = musterable(s).length;
+  return `<div class="raid">${crest(def.name, def.colour, 34)}<div><b>${esc(def.name)} raiders ${s.raid.day > s.day ? 'arrive tomorrow' : 'are at the gate'}</b>
+    <small>They want ${num(s.raid.payoff)} coins. If you do nothing they take more.</small>
+    <div class="pair">${button('defend', `${icon('sword')}Fight them (${ready} squad${ready === 1 ? '' : 's'})`, { cls: 'btn main', off: ready ? null : 'No captains are ready. Pay, or muster a squad first.' })}${button('payRaid', `Pay ${num(s.raid.payoff)}`, { off: s.coins >= s.raid.payoff ? null : 'You cannot afford their price.' })}</div></div></div>`;
+}
+
+export function toolBar(title: string, note: string, bad: boolean, place: boolean): string {
+  return `<span class="what"><b>${title}</b><small class="${bad ? 'lack' : ''}">${note}</small></span>${when(place, () => button('confirmPlace', 'Place here', { cls: 'btn main', off: bad ? note.replace(/<[^>]*>/g, '') : null }))}${button('done', 'Done', { cls: 'btn' })}`;
+}

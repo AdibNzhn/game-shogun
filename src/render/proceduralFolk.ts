@@ -1,0 +1,244 @@
+/** Villagers, travellers, pets and the fallback soldiers, drawn in code. Everyone faces right. */
+import type { UnitClass } from '../game/types';
+import type { Drawn } from './proceduralBuildings';
+import { hex, Pixels, shade } from './pixels';
+import type { RGB } from './pixels';
+
+export type Hat = 'none' | 'straw' | 'bun' | 'band' | 'court' | 'hood';
+export type Pose = 'stand' | 'stepA' | 'stepB' | 'work';
+
+export interface WalkerLook {
+  robe: string;
+  hat: Hat;
+  hair: string;
+  skin: string;
+  pose: Pose;
+  /** Colour of a carried bundle, or null for empty hands. */
+  load: string | null;
+  sword: boolean;
+}
+
+const INK: RGB = hex('#2c1f1f');
+const HAIR = ['#2b2230', '#3a2a24', '#54382a', '#8d8a88'];
+const SKINS = ['#f0c79a', '#e3b184', '#cf9a6c'];
+const ROBES = ['#6d8a5a', '#8a6a4a', '#5a7896', '#a0785a', '#7d6a8c', '#9c5a4c', '#4f7f7a', '#b09a5a'];
+const HATS: Hat[] = ['straw', 'none', 'bun', 'band', 'straw', 'none'];
+
+/** A person's fixed looks from their saved number. */
+export function looksOf(look: number): { robe: string; hat: Hat; hair: string; skin: string } {
+  return {
+    robe: ROBES[look % ROBES.length],
+    hat: HATS[(look >> 4) % HATS.length],
+    hair: HAIR[(look >> 8) % HAIR.length],
+    skin: SKINS[(look >> 12) % SKINS.length],
+  };
+}
+
+export function drawWalker(l: WalkerLook): Drawn {
+  const px = new Pixels(26, 34);
+  const robe = hex(l.robe), skin = hex(l.skin), hair = hex(l.hair);
+  const x = 8;
+  const lift = l.pose === 'stepA' || l.pose === 'stepB' ? 0 : 1;
+  const y = 4 + lift;
+  const trousers = shade(robe, 0.58);
+  // Legs
+  const [back, front] = l.pose === 'stepA' ? [-2, 3] : l.pose === 'stepB' ? [2, -1] : [0, 0];
+  px.rect(x + 2 + back, 25, 3, 4, shade(trousers, 0.8));
+  px.rect(x + 6 + front, 25, 3, 4, trousers);
+  px.rect(x + 2 + back, 29, 4, 1, hex('#c9a97a'));
+  px.rect(x + 6 + front, 29, 4, 1, hex('#dcc090'));
+  // Robe
+  for (let j = 0; j < 12; j++) {
+    const w = j < 2 ? 8 : j < 8 ? 9 : 10;
+    for (let i = 0; i < w; i++) px.set(x + 1 + i, y + 11 + j, shade(robe, i < 3 ? 1.16 : i > 6 ? 0.76 : 1));
+  }
+  px.line(x + 6, y + 11, x + 4, y + 16, shade(robe, 1.5));
+  px.rect(x + 1, y + 17, 9, 2, shade(robe, 0.55));
+  // Head
+  px.rect(x + 1, y + 3, 9, 8, skin);
+  px.rect(x + 1, y + 3, 3, 7, hair);
+  px.rect(x + 1, y + 2, 9, 3, hair);
+  px.rect(x + 7, y + 6, 1, 2, INK);
+  px.rect(x + 9, y + 9, 1, 1, shade(skin, 0.8));
+  switch (l.hat) {
+    case 'straw':
+      for (let j = 0; j < 5; j++) px.rect(x + 5 - j - (j > 2 ? 1 : 0), y - 1 + j, 2 + j * 2 + (j > 2 ? 2 : 0), 1, shade(hex('#dcb866'), 1.12 - j * 0.09));
+      break;
+    case 'bun': px.rect(x + 3, y - 1, 4, 3, hair); px.rect(x + 7, y, 2, 1, hex('#d8483a')); break;
+    case 'band': px.rect(x + 1, y + 4, 9, 1, hex('#efe6d0')); px.rect(x - 1, y + 4, 2, 2, hex('#efe6d0')); break;
+    case 'court': px.rect(x + 3, y - 3, 5, 5, hex('#26222e')); px.rect(x + 1, y + 1, 9, 1, hex('#26222e')); break;
+    case 'hood': px.rect(x, y + 2, 9, 4, shade(robe, 0.7)); px.rect(x, y + 5, 3, 6, shade(robe, 0.7)); px.rect(x + 3, y + 8, 7, 3, shade(robe, 0.6)); break;
+    case 'none': break;
+  }
+  // Arms and what they hold
+  if (l.pose === 'work') {
+    px.line(x + 8, y + 13, x + 13, y + 9, shade(robe, 0.85), 2);
+    px.rect(x + 13, y + 8, 2, 2, skin);
+    px.line(x + 9, y + 3, x + 15, y + 15, hex('#8d6238'));
+    px.rect(x + 13, y + 15, 4, 2, hex('#aeb6bd'));
+  } else if (l.load) {
+    const c = hex(l.load);
+    px.rect(x + 8, y + 12, 8, 8, c);
+    px.rect(x + 8, y + 12, 8, 2, shade(c, 1.35));
+    px.rect(x + 13, y + 14, 3, 6, shade(c, 0.72));
+    px.rect(x + 7, y + 15, 3, 2, skin);
+  } else {
+    const swing = l.pose === 'stepA' ? -1 : l.pose === 'stepB' ? 1 : 0;
+    px.rect(x + 4 + swing, y + 12, 3, 6, shade(robe, 0.86));
+    px.rect(x + 4 + swing, y + 18, 2, 2, skin);
+  }
+  if (l.sword) px.line(x - 3, y + 21, x + 8, y + 16, hex('#3a3342'), 1);
+  px.outline(INK, 0.72);
+  px.shadow(x + 6, 29, 8, 3);
+  return { px, ax: x + 5, ay: 30 };
+}
+
+export function drawPet(kind: string, colour: string, step: number): Drawn {
+  const px = new Pixels(16, 14);
+  const c = hex(colour);
+  if (kind === 'oldCrow' || kind === 'ringedHawk') {
+    px.rect(5, 4 + step, 6, 3, c);
+    px.rect(10, 3 + step, 3, 3, c);
+    px.set(13, 4 + step, hex('#e3b23c'));
+    px.line(6, 4 + step, step ? 2 : 3, step ? 1 : 8, shade(c, 0.75), 2);
+  } else {
+    px.rect(4, 6, 7, 4, c);
+    px.rect(10, 3, 4, 4, c);
+    px.rect(10, 2, 1, 2, shade(c, 0.7));
+    px.rect(13, 2, 1, 2, shade(c, 0.7));
+    px.set(13, 5, INK);
+    px.rect(5, 9, 5, 1, shade(c, 1.4));
+    px.rect(4 + step, 10, 1, 2, shade(c, 0.7));
+    px.rect(9 - step, 10, 1, 2, shade(c, 0.7));
+    px.line(4, 6, 2, 3 + step, c, 1);
+  }
+  px.outline(INK, 0.6);
+  return { px, ax: 8, ay: 12 };
+}
+
+// ---------------------------------------------------------------- soldiers
+
+const STEEL = hex('#cfd8e2');
+const GOLD = hex('#d9a533');
+const FACE = hex('#e6b285');
+
+function lamellar(px: Pixels, x: number, y: number, w: number, h: number, c: RGB): void {
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j % 3 === 2 ? 0.55 : i < w * 0.3 ? 1.25 : i > w * 0.75 ? 0.75 : 1;
+    px.set(x + i, y + j, shade(c, k));
+  }
+}
+
+function horse(px: Pixels, coat: RGB, trap: RGB, step: number): void {
+  px.blob(24, 42, 15, 8, [shade(coat, 1.2), coat, shade(coat, 0.75)]);
+  px.line(35, 38, 42, 25, coat, 7);
+  px.blob(46, 26, 6, 4, [shade(coat, 1.15), coat, shade(coat, 0.8)]);
+  px.rect(43, 19, 2, 4, coat);
+  px.line(37, 24, 33, 36, shade(coat, 0.4), 3);
+  px.set(46, 25, INK);
+  for (const [x, dx] of [[13, step ? -3 : 1], [18, step ? 2 : -1], [32, step ? 3 : -1], [36, step ? -2 : 2]]) {
+    px.line(x, 47, x + dx, 56, shade(coat, 0.85), 3);
+    px.rect(x + dx, 56, 4, 2, INK);
+  }
+  px.line(9, 38, 4, 50, shade(coat, 0.4), 3);
+  lamellar(px, 14, 39, 9, 8, trap);
+  px.line(44, 28, 28, 33, hex('#b8392f'));
+}
+
+/** A soldier in clan colours. */
+export function drawSoldier(cls: UnitClass, colour: string, step: number): Drawn {
+  const px = new Pixels(64, 62);
+  const c = hex(colour);
+  const cloth = shade(c, 0.6);
+  const mounted = cls === 'cavalry';
+  const ox = mounted ? 18 : 24;
+  const oy = mounted ? 2 : 16;
+  if (mounted) horse(px, hex('#8a5a36'), c, step);
+  else {
+    const a = step ? 3 : 0;
+    px.rect(ox + 2 - a, oy + 32, 5, 8, cloth);
+    px.rect(ox + 9 + a, oy + 32, 5, 8, shade(cloth, 1.15));
+    px.rect(ox + 2 - a, oy + 38, 4, 3, shade(c, 0.45));
+    px.rect(ox + 10 + a, oy + 38, 4, 3, shade(c, 0.45));
+    px.rect(ox + 1 - a, oy + 41, 6, 2, hex('#e8dcc0'));
+    px.rect(ox + 9 + a, oy + 41, 6, 2, hex('#e8dcc0'));
+  }
+  // Body
+  if (cls === 'ninja') {
+    px.rect(ox + 3, oy + 15, 11, 18, shade(c, 0.55));
+    px.rect(ox + 3, oy + 15, 4, 18, shade(c, 0.75));
+    px.rect(ox + 2, oy + 25, 13, 2, shade(c, 1.2));
+  } else {
+    lamellar(px, ox + 3, oy + 15, 12, 11, c);
+    px.rect(ox + 3, oy + 25, 12, 2, hex('#e8dcc0'));
+    lamellar(px, ox + 1, oy + 27, 15, 7, shade(c, 0.85));
+    if (cls === 'samurai' || mounted) lamellar(px, ox - 1, oy + 15, 5, 9, shade(c, 1.1));
+  }
+  // Head
+  px.rect(ox + 5, oy + 6, 9, 9, FACE);
+  px.rect(ox + 11, oy + 10, 1, 2, INK);
+  px.rect(ox + 5, oy + 6, 2, 8, hex('#3a2a24'));
+  if (cls === 'ninja') {
+    px.rect(ox + 4, oy + 3, 11, 5, shade(c, 0.55));
+    px.rect(ox + 4, oy + 3, 4, 12, shade(c, 0.55));
+    px.rect(ox + 7, oy + 11, 8, 4, shade(c, 0.5));
+    px.line(ox + 4, oy + 13, ox - 5, oy + 9 + step * 2, hex('#c23b32'), 2);
+  } else if (cls === 'samurai' || mounted) {
+    px.blob(ox + 9, oy + 6, 7, 5, [shade(c, 1.2), shade(c, 0.8), shade(c, 0.5)]);
+    px.rect(ox + 2, oy + 6, 4, 8, shade(c, 0.7));
+    px.line(ox + 9, oy + 4, ox + 5, oy - 1, GOLD, 2);
+    px.line(ox + 11, oy + 4, ox + 15, oy - 1, GOLD, 2);
+  } else {
+    const straw = cls === 'gunner' ? shade(c, 0.8) : cls === 'archer' ? shade(c, 0.7) : hex('#d3ad5c');
+    for (let j = 0; j < 6; j++) px.rect(ox + 8 - j * 2, oy + 3 + j, 3 + j * 4, 1, shade(straw, 1.2 - j * 0.1));
+  }
+  // Weapon and arms
+  const sleeve = shade(c, 0.95);
+  switch (cls) {
+    case 'militia':
+      px.line(ox - 12, oy + 33, ox + 36, oy + 12, hex('#8d6238'), 2);
+      px.line(ox + 32, oy + 13, ox + 38, oy + 10, STEEL, 2);
+      px.line(ox + 5, oy + 18, ox + 12, oy + 23, sleeve, 3);
+      px.rect(ox + 12, oy + 22, 3, 3, FACE);
+      px.rect(ox + 1, oy + 26, 3, 3, FACE);
+      break;
+    case 'samurai':
+      px.line(ox + 5, oy + 18, ox + 14, oy + 22, sleeve, 3);
+      px.rect(ox + 14, oy + 21, 3, 3, FACE);
+      px.line(ox + 16, oy + 22, ox + 32, oy + 12, STEEL, 2);
+      px.rect(ox + 15, oy + 20, 2, 5, GOLD);
+      px.line(ox - 5, oy + 31, ox + 5, oy + 27, INK, 2);
+      break;
+    case 'archer':
+      px.line(ox + 7, oy + 18, ox + 20, oy + 18, sleeve, 3);
+      px.rect(ox + 20, oy + 17, 3, 3, FACE);
+      for (let j = -17; j <= 17; j++) px.rect(ox + 23 - Math.round((j * j) / 42), oy + 18 + j, 2, 1, hex('#7a4a2a'));
+      px.line(ox + 16, oy + 1, ox + 9, oy + 18, hex('#d8cdb8'));
+      px.line(ox + 9, oy + 18, ox + 16, oy + 35, hex('#d8cdb8'));
+      px.line(ox + 9, oy + 17, ox + 28, oy + 17, hex('#a07850'));
+      px.rect(ox - 1, oy + 15, 4, 11, hex('#7a4a2a'));
+      break;
+    case 'gunner':
+      px.line(ox + 6, oy + 18, ox + 18, oy + 17, sleeve, 3);
+      px.line(ox + 6, oy + 16, ox + 36, oy + 14, hex('#4a4650'), 2);
+      px.line(ox + 4, oy + 18, ox + 20, oy + 16, hex('#7a4a2a'), 2);
+      px.rect(ox + 18, oy + 16, 3, 3, FACE);
+      px.rect(ox, oy + 25, 5, 5, hex('#8a6238'));
+      break;
+    case 'cavalry':
+      px.line(ox - 12, oy + 36, ox + 40, oy + 9, hex('#6a4428'), 2);
+      px.line(ox + 36, oy + 10, ox + 43, oy + 6, STEEL, 3);
+      px.line(ox + 5, oy + 18, ox + 13, oy + 23, sleeve, 3);
+      px.rect(ox + 8, oy + 30, 5, 10, cloth);
+      break;
+    case 'ninja':
+      px.line(ox + 6, oy + 18, ox + 15, oy + 22, shade(c, 0.7), 3);
+      px.line(ox + 15, oy + 22, ox + 27, oy + 17, STEEL, 2);
+      px.line(ox + 1, oy + 20, ox - 7, oy + 28, STEEL, 2);
+      break;
+  }
+  px.outline(INK, 0.8);
+  const ax = mounted ? 25 : ox + 8;
+  px.shadow(ax, 58, mounted ? 22 : 12, 3);
+  return { px, ax, ay: 59 };
+}

@@ -1,0 +1,622 @@
+/**
+ * The running game: holds the current state, applies commands to it, and keeps the
+ * page, the canvases and the speakers in step with it.
+ */
+import { audio } from '../audio/sfx';
+import type { SfxName } from '../audio/sfx';
+import { BATTLE_STEP, orderFormation, retreat, startBattle, stepBattle, useSkill } from '../game/battleSim';
+import { askPledge, askTruce, battleFor, demandTribute, forecast, musterable, payRaiders, sendGift, settleBattle } from '../game/campaign';
+import {
+  assign, assignBest, build, buildPrice, buyOffer, buyPlot, clearTile, demolish, equip, fillRequest, giveGift, holdFestival, layRoad, makeGear,
+  plotCost, plotProblem, roadPrice, roadProblem, sendExpedition, setCrop, setRecipe, setSquad, shortfall, siteProblem, study, studyProblem, upgrade, welcomeSettler,
+} from '../game/commands';
+import { BUILDINGS, CLAN_COLOURS, TECH_IDS } from '../game/data';
+import { ownedProvinces, seasonOf } from '../game/rules';
+import { deserialise, draftOf, newGame, newGamePlus, saveLocal, serialise } from '../game/state';
+import type { BattleCause, BattleEvent, BuildingId, CropId, ExpeditionId, FormationId, GameState, GearSlot, GoodId, RecipeId, Result, TechId } from '../game/types';
+import { advanceVillage, STEP } from '../game/villageSim';
+import { layoutOf, Overlay, tileAt, tileX, tileY } from '../game/world';
+import { BattleRenderer } from '../render/battleRenderer';
+import type { SpriteAtlas } from '../render/spriteAtlas';
+import { VillageRenderer } from '../render/villageRenderer';
+import type { VillageView } from '../render/villageRenderer';
+import { almanacPanel, settingsPanel } from './almanacPanel';
+import { battleOrders, battleReport, battleTop } from './battleUi';
+import type { BattleView } from './battleUi';
+import { buildingPanel } from './buildingPanel';
+import { buildPanel } from './buildPanel';
+import { clansPanel } from './clansPanel';
+import { bindMap } from './controls';
+import { button, each, esc, price, render } from './html';
+import { dock, goalCard, raidCard, toolBar, topBar } from './hud';
+import { Minimap } from './minimap';
+import { peoplePanel, villagerPanel } from './peoplePanel';
+import { journeysPanel, studyPanel, tradePanel } from './tradePanels';
+import { newView } from './view';
+import type { Page, PanelId, View } from './view';
+
+const PANELS: Record<PanelId, { title: string; html: (p: Page) => string; wide?: boolean }> = {
+  build: { title: 'Build', html: buildPanel },
+  people: { title: 'People', html: peoplePanel },
+  trade: { title: 'Trade', html: tradePanel },
+  study: { title: 'Study', html: studyPanel, wide: true },
+  journeys: { title: 'Trips', html: journeysPanel },
+  clans: { title: 'Clans', html: clansPanel, wide: true },
+  almanac: { title: 'Guide', html: almanacPanel },
+  settings: { title: 'Setup', html: settingsPanel },
+  building: { title: '', html: buildingPanel },
+  villager: { title: '', html: villagerPanel },
+};
+const SAVE_EVERY = 20;
+/** Longest stretch simulated in one frame; a tab left asleep simply waits. */
+const CATCH_UP = 0.25;
+
+const SOUND: Partial<Record<BattleEvent['kind'], SfxName>> = { clash: 'clash', shot: 'arrow', volley: 'gun', hoof: 'hoof', fall: 'fall', gate: 'gate', horn: 'horn', skill: 'skill' };
+
+export class App {
+  state: GameState;
+  readonly view: View = newView();
+  readonly village: VillageRenderer;
+  readonly field: BattleRenderer;
+  fight: BattleView | null = null;
+  private before: GameState;
+  private readonly map: Minimap;
+  private readonly seen: VillageView;
+  private owed = 0;
+  private owedBattle = 0;
+  private untilSave = SAVE_EVERY;
+  private untilPaint = 0;
+  private stroke: { from: number; line: number[] } | null = null;
+  private last = 0;
+  private starting: { colour: string } | null = null;
+  private readonly held = new Set<string>();
+  private readonly at = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
+
+  constructor(private readonly root: HTMLElement, private readonly atlas: SpriteAtlas, state: GameState, fresh: boolean) {
+    this.state = this.before = state;
+    root.innerHTML = `
+      <canvas id="village" tabindex="0" aria-label="Village map"></canvas>
+      <div id="hud">
+        <div id="top"></div>
+        <div id="left"><section id="goal" aria-label="Goal"></section></div>
+        <canvas id="mini" aria-label="Minimap"></canvas>
+        <div id="raid"></div>
+        <aside id="panel" hidden><header><h2></h2><button type="button" class="close" data-act="close" aria-label="Close">✕</button></header><div id="body"></div></aside>
+        <div id="tool" hidden></div>
+        <nav id="dock" aria-label="Panels"></nav>
+      </div>
+      <div id="war" hidden><canvas id="battle" aria-label="Battlefield"></canvas><div id="war-top"></div><div id="war-orders"></div><div class="veil" id="report"></div></div>
+      <div id="toasts" role="status"></div>
+      <div class="veil" id="start"></div>`;
+    this.village = new VillageRenderer(this.at('village') as HTMLCanvasElement, atlas);
+    this.field = new BattleRenderer(this.at('battle') as HTMLCanvasElement, atlas);
+    this.map = new Minimap(this.at('mini') as HTMLCanvasElement, (x, y) => this.village.centreOn(x, y));
+    this.seen = { hover: -1, tool: { kind: 'none' }, selectedBuilding: null, selectedVillager: null, hoverPlot: -1, weather: 'clear', before: state, blend: 1 };
+    this.applySettings();
+    this.bind();
+    if (window.innerWidth < 760) this.view.goalOpen = false;
+    if (window.innerWidth < 760) this.village.camera.zoom = 1.5;
+    if (fresh) {
+      this.starting = { colour: state.clanColour };
+      this.paintStart();
+    }
+    this.paint();
+  }
+
+  // -------------------------------------------------------------- input
+
+  private bind(): void {
+    this.root.addEventListener('click', (e) => {
+      const el = (e.target as Element).closest<HTMLElement>('[data-act]');
+      if (!el) return;
+      audio.unlock();
+      if (el.getAttribute('aria-disabled') === 'true') {
+        this.toast(el.title, 'bad');
+        audio.play('deny');
+        return;
+      }
+      this.act(el.dataset.act as string, el.dataset.a ?? '', el.dataset.b ?? '');
+      this.paint();
+    });
+    this.root.addEventListener('change', (e) => {
+      const el = e.target as HTMLInputElement;
+      if (el.dataset.change === 'clanName' && el.value.trim()) {
+        this.state = { ...this.state, clanName: el.value.trim().slice(0, 16) };
+        this.paint();
+      }
+    });
+    this.root.addEventListener('submit', (e) => e.preventDefault());
+
+    const { village } = this;
+    bindMap(village.canvas, {
+      pan: (dx, dy) => village.pan(dx, dy),
+      zoom: (f, x, y) => village.zoomAt(f, x, y),
+      hover: (x, y) => this.hover(x, y),
+      leave: () => { if (this.view.tool.kind !== 'build') { this.seen.hover = -1; this.seen.hoverPlot = -1; } },
+      tap: (x, y, touch) => this.tap(x, y, touch),
+      drawing: () => this.view.tool.kind === 'road',
+      stroke: (x, y, phase) => this.drawRoad(x, y, phase),
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || this.starting) return;
+      const key = e.key.toLowerCase();
+      if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd'].includes(key) && !this.fight && !e.ctrlKey && !e.metaKey) {
+        // Arrow keys scroll a focused panel rather than the map.
+        if (key.startsWith('arrow') && (e.target as Element).closest?.('#panel')) return;
+        this.held.add(key);
+        e.preventDefault();
+        return;
+      }
+      if (key === ' ' && !(e.target instanceof HTMLButtonElement)) {
+        e.preventDefault();
+        if (this.fight) this.act('battlePause', '', '');
+        else this.act('speed', this.view.speed ? '0' : '1', '');
+      } else if (key === '1' || key === '2' || key === '3') this.act(this.fight ? 'battleSpeed' : 'speed', key === '3' ? '4' : key, '');
+      else if (key === '+' || key === '=') village.zoomAt(1.25, innerWidth / 2, innerHeight / 2);
+      else if (key === '-') village.zoomAt(0.8, innerWidth / 2, innerHeight / 2);
+      else if (key === 'escape' && !this.fight) this.act(this.view.tool.kind === 'none' ? 'close' : 'done', '', '');
+      else return;
+      this.paint();
+    });
+    window.addEventListener('keyup', (e) => this.held.delete(e.key.toLowerCase()));
+    window.addEventListener('blur', () => this.held.clear());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
+    window.addEventListener('pagehide', () => this.save());
+  }
+
+  private hover(x: number, y: number): void {
+    const tile = this.village.pick(x, y, layoutOf(this.state));
+    const plot = this.village.pickPlot(x, y);
+    this.seen.hoverPlot = this.view.tool.kind === 'none' && plot >= 0 && !this.state.plots[plot] ? plot : -1;
+    const i = this.centred(tile);
+    if (i !== this.seen.hover) {
+      this.seen.hover = i;
+      if (this.view.tool.kind !== 'none') this.paintTool();
+    }
+  }
+
+  /** Two-tile buildings sit round the pointer rather than below it. */
+  private centred(tile: number): number {
+    const { tool } = this.view;
+    if (tile < 0 || tool.kind !== 'build' || BUILDINGS[tool.id].size === 1) return tile;
+    return tileAt(Math.max(0, tileX(tile) - 1), Math.max(0, tileY(tile) - 1));
+  }
+
+  private tap(x: number, y: number, touch: boolean): void {
+    audio.unlock();
+    const { view } = this;
+    this.hover(x, y);
+    const layout = layoutOf(this.state);
+    const tile = this.village.pick(x, y, layout);
+    if (view.tool.kind === 'build') {
+      // Fingers hide what they point at, so a touch only moves the outline.
+      if (!touch) this.act('confirmPlace', '', '');
+      this.paint();
+      return;
+    }
+    if (view.tool.kind === 'clear') {
+      if (tile < 0) return;
+      if (layout.occupied[tile]) this.open('building', layout.occupied[tile]);
+      else this.run(clearTile(this.state, tile), 'build');
+      this.paint();
+      return;
+    }
+    const plot = this.village.pickPlot(x, y);
+    if (plot >= 0 && !this.state.plots[plot]) {
+      const why = plotProblem(this.state, plot);
+      if (why) this.toast(why, 'bad');
+      else if (this.sure(`plot${plot}`)) this.run(buyPlot(this.state, plot), 'goal');
+      else this.toast(`This land costs ${plotCost(this.state)} coins. Tap it again to buy.`);
+      return;
+    }
+    const near = this.villagerNear(tile);
+    if (tile >= 0 && layout.occupied[tile]) this.open('building', layout.occupied[tile]);
+    else if (near !== null) this.open('villager', near);
+    else this.act('close', '', '');
+    this.paint();
+  }
+
+  private villagerNear(tile: number): number | null {
+    if (tile < 0) return null;
+    let best: number | null = null, least = 1.3;
+    for (const v of this.state.villagers) {
+      if (v.task.kind === 'away' || v.task.kind === 'rest' || v.task.kind === 'work') continue;
+      const d = Math.hypot(v.x - tileX(tile), v.y - tileY(tile));
+      if (d < least) { least = d; best = v.id; }
+    }
+    return best;
+  }
+
+  private drawRoad(x: number, y: number, phase: 'start' | 'move' | 'end' | 'cancel'): void {
+    audio.unlock();
+    if (phase === 'cancel') this.stroke = null;
+    else {
+      const tile = this.village.pick(x, y, layoutOf(this.state));
+      if (phase === 'start') this.stroke = tile >= 0 ? { from: tile, line: [tile] } : null;
+      else if (this.stroke && tile >= 0) this.stroke.line = elbow(this.stroke.from, tile);
+      this.seen.hover = tile;
+      if (phase === 'end' && this.stroke) {
+        this.run(layRoad(this.state, this.stroke.line), 'build');
+        this.stroke = null;
+      }
+    }
+    this.paintTool();
+  }
+
+  // -------------------------------------------------------------- actions
+
+  private run(r: Result, sound: SfxName = 'click'): boolean {
+    if (!r.ok) {
+      this.toast(r.why, 'bad');
+      audio.play('deny');
+      return false;
+    }
+    this.state = r.state;
+    audio.play(sound);
+    if (r.text) this.toast(r.text, 'good');
+    return true;
+  }
+
+  /** First press arms a button, the second one within four seconds goes through. */
+  private sure(key: string): boolean {
+    if (this.view.sure === key) {
+      this.view.sure = null;
+      return true;
+    }
+    this.view.sure = key;
+    setTimeout(() => { if (this.view.sure === key) this.view.sure = null; }, 4000);
+    return false;
+  }
+
+  private open(panel: PanelId, id?: number): void {
+    const { view } = this;
+    view.panel = panel;
+    if (panel === 'building') view.building = id ?? null;
+    if (panel === 'villager') { view.villager = id ?? null; view.slot = null; }
+    if (panel !== 'building' && panel !== 'villager') view.tool = { kind: 'none' };
+    this.at('body').scrollTop = 0;
+    audio.play('page');
+  }
+
+  act(name: string, a: string, b: string): void {
+    const { view, state: s } = this;
+    const id = Number(a);
+    switch (name) {
+      case 'panel': if (view.panel === a) this.act('close', '', ''); else this.open(a as PanelId); break;
+      case 'close': view.panel = null; view.building = null; view.villager = null; break;
+      case 'building': case 'villager': this.open(name, id); break;
+      case 'speed': view.speed = id; audio.play('click'); break;
+      case 'goal': view.goalOpen = !view.goalOpen; break;
+      case 'buildTab': view.buildTab = a as View['buildTab']; break;
+      case 'peopleTab': view.peopleTab = a as View['peopleTab']; view.shown = 40; break;
+      case 'almanacTab': view.almanacTab = a as View['almanacTab']; break;
+      case 'more': view.shown += 40; break;
+
+      case 'road': case 'clear': view.tool = { kind: name }; view.panel = null; break;
+      case 'place':
+        view.tool = { kind: 'build', id: a as BuildingId };
+        view.panel = null;
+        // Start in the middle of the screen, where a finger can see it.
+        this.hover(innerWidth / 2, innerHeight * 0.42);
+        break;
+      case 'confirmPlace':
+        if (view.tool.kind === 'build' && this.seen.hover >= 0) this.run(build(s, view.tool.id, tileX(this.seen.hover), tileY(this.seen.hover)), 'build');
+        break;
+      case 'done': view.tool = { kind: 'none' }; this.stroke = null; view.panel = 'build'; break;
+
+      case 'assign': this.run(assign(s, id, b === '' ? null : Number(b))); break;
+      case 'assignBest': this.run(assignBest(s, id)); break;
+      case 'crop': this.run(setCrop(s, id, b as CropId)); break;
+      case 'recipe': this.run(setRecipe(s, id, b === '' ? null : (b as RecipeId))); break;
+      case 'upgrade': this.run(upgrade(s, id), 'level'); break;
+      case 'demolish': if (this.sure(`demolish${id}`) && this.run(demolish(s, id), 'gate')) this.act('close', '', ''); break;
+
+      case 'settle': this.run(welcomeSettler(s), 'bell'); break;
+      case 'makeGear': this.run(makeGear(s, a), 'clash'); break;
+      case 'slot': view.slot = view.slot === a ? null : (a as GearSlot); break;
+      case 'equip': if (view.villager !== null) this.run(equip(s, view.villager, a as GearSlot, b || null)); break;
+      case 'squad': this.run(setSquad(s, id, !s.villagers.find((v) => v.id === id)?.squad)); break;
+      case 'gift': this.run(giveGift(s, id, b as GoodId), 'level'); break;
+      case 'find': {
+        const v = s.villagers.find((o) => o.id === id);
+        if (v) this.village.centreOn(v.x, v.y);
+        break;
+      }
+
+      case 'offer': this.run(buyOffer(s, id), 'coin'); break;
+      case 'request': this.run(fillRequest(s, id), 'coin'); break;
+      case 'festival': this.run(holdFestival(s), 'goal'); break;
+      case 'tech': view.tech = a as TechId; break;
+      case 'study': if (this.run(study(s, a as TechId), 'goal')) view.tech = null; break;
+      case 'site': view.site = a as ExpeditionId; view.party = view.party.filter((m) => s.villagers.some((v) => v.id === m && v.task.kind !== 'away')); break;
+      case 'party':
+        if (view.party.includes(id)) view.party = view.party.filter((m) => m !== id);
+        else if (view.party.length < 3) view.party = [...view.party, id];
+        else this.toast('Three is the most who can go.', 'bad');
+        break;
+      case 'depart': if (view.site && this.run(sendExpedition(s, view.site, view.party), 'horn')) { view.party = []; view.site = null; } break;
+
+      case 'clan': view.clan = a; audio.play('page'); break;
+      case 'formation': this.state = { ...s, formation: a as FormationId }; audio.play('click'); break;
+      case 'envoy': this.run(sendGift(s, a), 'coin'); break;
+      case 'truce': this.run(askTruce(s, a), 'bell'); break;
+      case 'tribute': this.run(demandTribute(s, a), 'horn'); break;
+      case 'pledge': this.run(askPledge(s, a), 'goal'); break;
+      case 'march': this.beginBattle({ kind: 'conquest', clan: a }); break;
+      case 'defend': if (s.raid) this.beginBattle({ kind: 'raid', clan: s.raid.clan }); break;
+      case 'payRaid': this.run(payRaiders(s), 'coin'); break;
+
+      case 'setting': this.toggle(a as keyof GameState['settings']); break;
+      case 'colour': this.state = { ...s, clanColour: a }; break;
+      case 'export': view.saveText = ''; queueMicrotask(() => { const box = this.at('save-text') as HTMLTextAreaElement | null; if (box) { box.value = serialise(this.state); box.select(); } }); break;
+      case 'import': view.saveText = ''; queueMicrotask(() => { const box = this.at('save-text') as HTMLTextAreaElement | null; if (box) { box.value = ''; box.focus(); } }); break;
+      case 'copySave': this.copySave(); break;
+      case 'readSave': if (this.sure('readSave')) this.readSave(); break;
+      case 'newPlus': if (ownedProvinces(s) === Object.keys(s.provinces).length && this.sure('newPlus')) this.replace(newGamePlus(s)); break;
+      case 'newGame': if (this.sure('newGame')) { this.replace(newGame(freshSeed())); this.starting = { colour: this.state.clanColour }; this.paintStart(); } break;
+
+      case 'startColour': if (this.starting) { this.starting.colour = a; this.paintStart(); } break;
+      case 'begin': this.begin(); break;
+      default: this.battleAct(name, a);
+    }
+  }
+
+  private battleAct(name: string, a: string): void {
+    const f = this.fight;
+    if (!f) return;
+    switch (name) {
+      case 'skill': if (!useSkill(f.battle, Number(a))) audio.play('deny'); break;
+      case 'order': if (orderFormation(f.battle, a as FormationId)) { this.state = { ...this.state, formation: a as FormationId }; audio.play('horn'); } break;
+      case 'stance': f.battle.stance = a as 'advance' | 'hold'; audio.play('click'); break;
+      case 'auto': f.battle.autoSkills = !f.battle.autoSkills; this.state = { ...this.state, settings: { ...this.state.settings, autoSkills: f.battle.autoSkills } }; break;
+      case 'battleSpeed': f.speed = Number(a); f.paused = false; break;
+      case 'battlePause': f.paused = !f.paused; break;
+      case 'retreat': if (f.sure) retreat(f.battle); else { f.sure = true; setTimeout(() => { f.sure = false; }, 4000); } break;
+      case 'leaveBattle': this.fight = null; this.at('war').hidden = true; audio.setMood('village'); this.view.panel = f.cause.kind === 'conquest' ? 'clans' : null; this.save(); break;
+    }
+  }
+
+  private toggle(key: keyof GameState['settings']): void {
+    this.state = { ...this.state, settings: { ...this.state.settings, [key]: !this.state.settings[key] } };
+    this.applySettings();
+    audio.play('click');
+  }
+
+  private applySettings(): void {
+    audio.configure(this.state.settings);
+    this.atlas.setSheetArt(this.state.settings.sheetArt);
+    this.village.artChanged();
+  }
+
+  // -------------------------------------------------------------- saves
+
+  save(): void {
+    if (this.starting) return;
+    this.untilSave = SAVE_EVERY;
+    this.view.canSave = saveLocal(this.state);
+  }
+
+  private replace(next: GameState): void {
+    this.state = this.before = next;
+    const { canSave, speed } = this.view;
+    Object.assign(this.view, newView(), { canSave, speed });
+    this.applySettings();
+    this.village.centreOn(40, 42);
+    this.save();
+  }
+
+  private copySave(): void {
+    const box = this.at('save-text') as HTMLTextAreaElement;
+    navigator.clipboard?.writeText(box.value).then(() => this.toast('Copied.', 'good')).catch(() => { box.select(); this.toast('Copying was refused. The text is selected, so press Ctrl+C.', 'bad'); });
+  }
+
+  private readSave(): void {
+    try {
+      const next = deserialise((this.at('save-text') as HTMLTextAreaElement).value.trim());
+      this.replace(next);
+      this.toast(`Welcome back to ${next.clanName}.`, 'good');
+    } catch (error) {
+      this.toast(`That text is not a village save. ${error instanceof Error ? error.message : ''}`, 'bad');
+    }
+  }
+
+  private begin(): void {
+    if (!this.starting) return;
+    const name = (this.at('start-name') as HTMLInputElement).value.trim().slice(0, 16) || 'Hinata';
+    const s = draftOf(this.state);
+    s.clanName = name;
+    s.clanColour = this.starting.colour;
+    this.state = this.before = s;
+    this.starting = null;
+    render(this.at('start'), '');
+    audio.play('bell');
+    this.save();
+  }
+
+  // -------------------------------------------------------------- battles
+
+  private beginBattle(cause: BattleCause): void {
+    if (!musterable(this.state).length) { this.toast('Muster a squad first.', 'bad'); return; }
+    const battle = startBattle(battleFor(this.state, cause), this.state.settings.autoSkills);
+    this.fight = { battle, cause, speed: 1, paused: false, sure: false, spoils: null };
+    this.owedBattle = 0;
+    this.field.reset();
+    this.at('war').hidden = false;
+    audio.setMood('battle');
+  }
+
+  private stepFight(f: BattleView, dt: number, now: number): void {
+    if (!f.paused && !f.battle.outcome) {
+      this.owedBattle = Math.min(CATCH_UP * f.speed, this.owedBattle + dt * f.speed);
+      while (this.owedBattle >= BATTLE_STEP && !f.battle.outcome) {
+        this.field.capture(f.battle);
+        stepBattle(f.battle);
+        this.owedBattle -= BATTLE_STEP;
+      }
+    }
+    if (f.battle.events.length) {
+      for (const e of f.battle.events) {
+        const sound = SOUND[e.kind];
+        if (sound) audio.play(sound);
+      }
+      this.field.note(f.battle, f.battle.events, now);
+      f.battle.events = [];
+    }
+    if (f.battle.outcome && !f.spoils) {
+      const { state, spoils } = settleBattle(this.state, f.cause, f.battle);
+      this.state = this.before = state;
+      f.spoils = spoils;
+      audio.play(spoils.won ? 'win' : 'loss');
+      this.save();
+      this.paint();
+    }
+  }
+
+  // -------------------------------------------------------------- the loop
+
+  frame(now: number): void {
+    const dt = Math.min(0.1, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    this.untilPaint -= dt;
+    if (this.fight) {
+      this.stepFight(this.fight, dt, now);
+      this.field.draw(this.fight.battle, seasonOf(this.state.day), now, dt, this.owedBattle / BATTLE_STEP, this.at('war-orders').offsetHeight, this.at('war-top').offsetHeight);
+      if (this.untilPaint <= 0) this.paint();
+      return;
+    }
+    this.steer(dt);
+    if (!this.starting) {
+      this.owed = Math.min(CATCH_UP * Math.max(1, this.view.speed), this.owed + dt * this.view.speed);
+      const steps = Math.floor(this.owed / STEP);
+      if (steps > 0) {
+        const { state, events } = advanceVillage(this.state, steps * STEP);
+        this.before = this.state;
+        this.state = state;
+        this.owed -= steps * STEP;
+        this.village.note(events, now);
+        for (const e of events) {
+          if (e.kind === 'notice') this.toast(e.text, e.tone);
+          else if (e.kind === 'goal') { this.toast(e.text, 'good'); audio.play('goal'); }
+          else if (e.kind === 'sale') audio.play('coin');
+          else if (e.kind === 'levelUp') audio.play('level');
+          else if (e.kind === 'newSeason') { this.toast(`${e.season[0].toUpperCase()}${e.season.slice(1)} has come.`); audio.play('bell'); }
+        }
+      }
+      this.untilSave -= dt;
+      if (this.untilSave <= 0) this.save();
+    }
+    const { view, seen } = this;
+    seen.before = this.before;
+    seen.blend = this.owed / STEP;
+    seen.selectedBuilding = view.panel === 'building' ? view.building : null;
+    seen.selectedVillager = view.panel === 'villager' ? view.villager : null;
+    seen.weather = forecast(this.state);
+    seen.tool = view.tool.kind === 'road' ? { kind: 'road', line: this.stroke?.line ?? [], bad: this.stroke ? this.roadCost(this.stroke.line) > this.state.coins : false } : view.tool;
+    this.village.draw(this.state, seen, now);
+    if (this.untilPaint <= 0) this.paint();
+  }
+
+  private steer(dt: number): void {
+    if (!this.held.size) return;
+    const h = (k: string, w: string): number => (this.held.has(k) || this.held.has(w) ? 1 : 0);
+    const speed = 620 * dt;
+    this.village.pan((h('arrowleft', 'a') - h('arrowright', 'd')) * speed, (h('arrowup', 'w') - h('arrowdown', 's')) * speed);
+  }
+
+  // -------------------------------------------------------------- the page
+
+  /** Refresh the HTML. Runs about four times a second and after every action. */
+  paint(): void {
+    this.untilPaint = 0.25;
+    const { state: s, view: v, fight } = this;
+    if (fight) {
+      render(this.at('war-top'), battleTop(fight));
+      render(this.at('war-orders'), battleOrders(fight, this.atlas));
+      render(this.at('report'), battleReport(fight));
+      return;
+    }
+    const page: Page = { s, v, art: this.atlas };
+    render(this.at('top'), topBar(s, v));
+    render(this.at('dock'), dock(s, v, TECH_IDS.some((t) => studyProblem(s, t) === null)));
+    render(this.at('goal'), goalCard(s, v));
+    render(this.at('raid'), v.panel ? '' : raidCard(s));
+    this.map.draw(s, this.village.viewCorners());
+    const panel = this.at('panel');
+    panel.hidden = v.panel === null;
+    if (v.panel) {
+      const def = PANELS[v.panel];
+      const title = v.panel === 'building' ? BUILDINGS[s.buildings.find((b) => b.id === v.building)?.kind ?? 'house'].name : v.panel === 'villager' ? s.villagers.find((o) => o.id === v.villager)?.name ?? '' : def.title;
+      panel.classList.toggle('wide', !!def.wide);
+      this.at('hud').classList.toggle('covered', !!def.wide);
+      (panel.querySelector('h2') as HTMLElement).textContent = title;
+      render(this.at('body'), def.html(page));
+    }
+    else this.at('hud').classList.remove('covered');
+    this.paintTool();
+  }
+
+  private roadCost(line: number[]): number {
+    return line.reduce((n, i) => n + (this.state.tiles[i] === Overlay.road || roadProblem(this.state, i) ? 0 : roadPrice(this.state, i)), 0);
+  }
+
+  private paintTool(): void {
+    const { state: s, view: v } = this;
+    const el = this.at('tool');
+    const { tool } = v;
+    el.hidden = tool.kind === 'none' || v.panel !== null;
+    this.at('village').classList.toggle('tool', tool.kind !== 'none');
+    if (tool.kind === 'none') return;
+    if (tool.kind === 'build') {
+      const i = this.seen.hover;
+      const cost = buildPrice(s, tool.id, i >= 0 ? tileX(i) : undefined, i >= 0 ? tileY(i) : undefined);
+      const why = i < 0 ? 'Point at a free spot.' : siteProblem(s, tool.id, tileX(i), tileY(i)) ?? shortfall(s, cost);
+      render(el, toolBar(esc(BUILDINGS[tool.id].name), why ? esc(why) : `<span class="costs">${price(s, cost)}</span>`, why !== null, true));
+    } else if (tool.kind === 'road') {
+      const line = this.stroke?.line ?? [];
+      const cost = this.roadCost(line);
+      render(el, toolBar('Road', line.length ? `${line.length} tiles, ${cost} coins` : 'Drag to draw. Two fingers move the map.', cost > s.coins, false));
+    } else render(el, toolBar('Clear', 'Tap a tree or a road. Tap a building to open it.', false, false));
+  }
+
+  private paintStart(): void {
+    const st = this.starting;
+    if (!st) return;
+    render(this.at('start'), `<div class="sheet" role="dialog" aria-label="New village"><h2>Shogun Hamlet</h2>
+      <p>Five villagers, a cart of rice, and a letter that says this bend of the river is yours. Make it a town. Then unite the islands.</p>
+      <h3><label for="start-name">Name your clan</label></h3><input id="start-name" maxlength="16" value="Hinata" autocomplete="off">
+      <h3>Choose your colour</h3>
+      <div class="chips">${each(CLAN_COLOURS, (c, i) => button('startColour', `<i class="swatch" style="background:${c}"></i>`, { a: c, cls: 'chip', on: c === st.colour, label: `Colour ${i + 1}` }))}</div>
+      ${button('begin', 'Begin', { cls: 'btn main' })}</div>`);
+  }
+
+  toast(text: string, tone: 'good' | 'bad' | 'plain' = 'plain'): void {
+    const box = this.at('toasts');
+    const twin = [...box.children].find((c) => c.textContent === text);
+    twin?.remove();
+    while (box.children.length > 2) box.firstChild?.remove();
+    const el = document.createElement('div');
+    el.className = `toast ${tone}`;
+    el.textContent = text;
+    box.append(el);
+    setTimeout(() => el.remove(), 3200 + text.length * 35);
+  }
+}
+
+export const freshSeed = (): number => Math.floor(Math.random() * 0x7fffffff);
+
+/** The tiles of an L-shaped road, longer leg first. */
+export function elbow(from: number, to: number): number[] {
+  const x0 = tileX(from), y0 = tileY(from), x1 = tileX(to), y1 = tileY(to);
+  const out: number[] = [];
+  const wide = Math.abs(x1 - x0) >= Math.abs(y1 - y0);
+  const run = (fixed: number, a: number, b: number, across: boolean): void => {
+    for (let k = a; ; k += Math.sign(b - a)) {
+      const i = across ? tileAt(k, fixed) : tileAt(fixed, k);
+      if (!out.includes(i)) out.push(i);
+      if (k === b) break;
+    }
+  };
+  if (wide) { run(y0, x0, x1, true); run(x1, y0, y1, false); } else { run(x0, y0, y1, false); run(y1, x0, x1, true); }
+  return out;
+}

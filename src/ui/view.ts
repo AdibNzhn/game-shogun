@@ -1,0 +1,46 @@
+/** What the interface is showing. Never saved. */
+import type { BuildingId, ExpeditionId, GameState, GearSlot, TechId } from '../game/types';
+import type { Sprite, SpriteAtlas } from '../render/spriteAtlas';
+
+export type PanelId = 'build' | 'people' | 'trade' | 'study' | 'journeys' | 'clans' | 'almanac' | 'settings' | 'building' | 'villager';
+export type Tool = { kind: 'none' } | { kind: 'build'; id: BuildingId } | { kind: 'road' } | { kind: 'clear' };
+export type BuildTab = 'farm' | 'work' | 'shop' | 'town' | 'garden';
+export type AlmanacTab = 'goods' | 'combos' | 'war' | 'gear' | 'chronicle' | 'guide';
+
+export interface View {
+  panel: PanelId | null;
+  tool: Tool;
+  building: number | null;
+  villager: number | null;
+  buildTab: BuildTab;
+  peopleTab: 'all' | 'free' | 'captains' | 'gear';
+  shown: number;
+  almanacTab: AlmanacTab;
+  tech: TechId | null;
+  clan: string | null;
+  site: ExpeditionId | null;
+  party: number[];
+  slot: GearSlot | null;
+  /** Key of a button waiting for its second press. */
+  sure: string | null;
+  saveText: string | null;
+  goalOpen: boolean;
+  speed: number;
+  /** False when the browser will not store saves. */
+  canSave: boolean;
+}
+
+export const newView = (): View => ({
+  panel: null, tool: { kind: 'none' }, building: null, villager: null, buildTab: 'farm', peopleTab: 'all', shown: 40, almanacTab: 'guide',
+  tech: null, clan: null, site: null, party: [], slot: null, sure: null, saveText: null, goalOpen: true, speed: 1, canSave: true,
+});
+
+export interface Page {
+  s: GameState;
+  v: View;
+  art: SpriteAtlas;
+}
+
+/** A sprite as an <img>, scaled by whole numbers where it can be. */
+export const picture = (art: SpriteAtlas, key: string, sprite: Sprite, scale: number, alt = '', cls = 'px'): string =>
+  `<img class="${cls}" src="${art.url(sprite, key)}" width="${Math.round(sprite.w * scale)}" height="${Math.round(sprite.h * scale)}" alt="${alt}">`;

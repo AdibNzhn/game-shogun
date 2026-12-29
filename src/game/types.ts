@@ -1,0 +1,639 @@
+/** Every shared interface of the game. Nothing in here runs. */
+
+// ---------------------------------------------------------------- identifiers
+
+export type GoodId =
+  | 'rice' | 'tea' | 'soy' | 'buckwheat' | 'wood' | 'ore'
+  | 'polishedRice' | 'soba' | 'miso' | 'sake' | 'planks' | 'iron' | 'tools' | 'blades' | 'plates';
+
+export type CropId = 'rice' | 'tea' | 'soy' | 'buckwheat';
+
+export type BuildingId =
+  | 'manor' | 'house' | 'paddy' | 'field' | 'lumberCamp' | 'mine'
+  | 'mill' | 'sawmill' | 'smithy' | 'brewery'
+  | 'teaShop' | 'inn' | 'armory' | 'market'
+  | 'storehouse' | 'studyHall' | 'dojo' | 'stable' | 'watchtower' | 'shrine'
+  | 'sakura' | 'pine' | 'lantern';
+
+export type BuildingRole = 'civic' | 'home' | 'raw' | 'workshop' | 'shop' | 'decor';
+
+export type RecipeId =
+  | 'polishRice' | 'millSoba' | 'sawPlanks' | 'smeltIron' | 'forgeTools' | 'forgeBlades' | 'forgePlates'
+  | 'brewSake' | 'agedMiso';
+
+export type TechId =
+  | 'irrigation' | 'terraces' | 'teaCraft' | 'fermenting' | 'joinery' | 'masonry' | 'steelwork' | 'lamellar'
+  | 'warHorses' | 'matchlocks' | 'castles' | 'hospitality' | 'logistics' | 'shadowArts' | 'drill' | 'cartography';
+
+export type TechEffect =
+  | { kind: 'building'; id: BuildingId }
+  | { kind: 'recipe'; id: RecipeId }
+  | { kind: 'crop'; id: CropId }
+  | { kind: 'cropSpeed' | 'sale' | 'haul' | 'siege' | 'troops' | 'expedition' | 'traffic' | 'workSpeed'; value: number };
+
+export type UnitClass = 'militia' | 'samurai' | 'archer' | 'cavalry' | 'gunner' | 'ninja';
+export type SkillId = 'rallyCry' | 'shieldWall' | 'arrowStorm' | 'cavalryCharge' | 'thunderVolley' | 'shurikenRain';
+
+export type GearSlot = 'weapon' | 'armor' | 'mount' | 'pet';
+export type StatId = 'might' | 'agility' | 'wit' | 'craft';
+export type TraitId =
+  | 'earlyRiser' | 'greenThumb' | 'silverTongue' | 'nimbleHands' | 'ironLungs' | 'bookish'
+  | 'ox' | 'fleetFooted' | 'braveheart' | 'daydreamer' | 'bigEater' | 'lucky';
+
+export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
+export type WeatherId = 'clear' | 'rain' | 'fog' | 'snow' | 'wind';
+export type FormationId = 'arrowhead' | 'craneWing' | 'stoneWall' | 'looseLeaves';
+export type TravellerKind = 'pilgrim' | 'peddler' | 'ronin' | 'courtier' | 'performer';
+export type ProvinceTerrain = 'plain' | 'forest' | 'mountain' | 'coast' | 'marsh';
+export type ExpeditionId = 'bambooPath' | 'mistFalls' | 'oldBattlefield' | 'smugglersCove' | 'cloudPeak' | 'sunkenShrine';
+export type RankId = 0 | 1 | 2 | 3 | 4 | 5;
+
+// ---------------------------------------------------------------- balance rows
+
+export type GoodsMap = Partial<Record<GoodId, number>>;
+
+export interface GoodDef {
+  name: string;
+  tier: 'raw' | 'crafted' | 'finished';
+  price: number;
+  /** Meals one unit provides; 0 when it cannot be eaten. */
+  food: number;
+  note: string;
+}
+
+export interface CropDef {
+  name: string;
+  good: GoodId;
+  growDays: number;
+  yield: number;
+  seasons: SeasonId[];
+  /** Grown in a flooded paddy rather than a dry field. */
+  wet: boolean;
+  tech?: TechId;
+}
+
+export interface RecipeDef {
+  name: string;
+  at: BuildingId;
+  inputs: GoodsMap;
+  output: GoodId;
+  qty: number;
+  seconds: number;
+  tech?: TechId;
+}
+
+export interface BuildingDef {
+  name: string;
+  role: BuildingRole;
+  note: string;
+  size: 1 | 2;
+  cost: { coins: number; goods: GoodsMap };
+  workers: number;
+  stat: StatId;
+  tech?: TechId;
+  rank?: RankId;
+  max?: number;
+  beds?: number;
+  storage?: number;
+  /** Raw producers without a recipe or crop, e.g. lumber camps. */
+  gathers?: { good: GoodId; qty: number; seconds: number; near: 'forest' | 'rock' };
+  sells?: GoodId[];
+  charm?: { value: number; radius: number };
+  insight?: number;
+  training?: number;
+  traffic?: number;
+}
+
+export type ComboEffect = 'sale' | 'recovery' | 'speed' | 'yield' | 'insight' | 'training';
+
+export interface ComboDef {
+  name: string;
+  target: BuildingId;
+  partner: BuildingId;
+  radius: number;
+  effect: ComboEffect;
+  value: number;
+}
+
+export interface TechDef {
+  name: string;
+  note: string;
+  insight: number;
+  coins: number;
+  requires: TechId[];
+  effects: TechEffect[];
+  /** Position in the tree drawing: column, row. */
+  at: [number, number];
+}
+
+export interface GearDef {
+  name: string;
+  slot: GearSlot;
+  note: string;
+  cost: { coins: number; goods: GoodsMap };
+  tech?: TechId;
+  /** False when it can only be found or bought from a caravan. */
+  forged: boolean;
+  unit?: UnitClass;
+  attack?: number;
+  defence?: number;
+  speed?: number;
+  haul?: number;
+  workSpeed?: number;
+  antiCavalry?: number;
+  morale?: number;
+  loot?: number;
+  tint?: string;
+}
+
+export interface TraitDef {
+  name: string;
+  note: string;
+  workSpeed?: number;
+  farm?: number;
+  sale?: number;
+  stamina?: number;
+  walk?: number;
+  wit?: number;
+  haul?: number;
+  attack?: number;
+  morale?: number;
+  appetite?: number;
+  loot?: number;
+}
+
+export interface TravellerDef {
+  name: string;
+  purse: [number, number];
+  wants: GoodId[];
+  weight: number;
+  rank: RankId;
+  visits: number;
+  robe: string;
+}
+
+export interface UnitDef {
+  name: string;
+  hp: number;
+  attack: number;
+  defence: number;
+  range: number;
+  speed: number;
+  reload: number;
+  skill: SkillId;
+  /** Damage multiplier against other classes. */
+  beats: Partial<Record<UnitClass, number>>;
+}
+
+export interface SkillDef {
+  name: string;
+  note: string;
+  cooldown: number;
+  duration: number;
+}
+
+export interface FormationDef {
+  name: string;
+  note: string;
+  attack: number;
+  defence: number;
+  speed: number;
+  ranged: number;
+  /** Damage taken from behind is multiplied by this. */
+  flankRisk: number;
+  beats: FormationId;
+}
+
+export interface WeatherDef {
+  name: string;
+  note: string;
+  bow: number;
+  gun: number;
+  range: number;
+  speed: number;
+}
+
+export interface ClanDef {
+  name: string;
+  province: string;
+  general: string;
+  colour: string;
+  terrain: ProvinceTerrain;
+  at: [number, number];
+  links: string[];
+  level: number;
+  /** Walls to break: 0 is a field battle, 1 a fort, 2 a castle, 3 the shogun's seat. */
+  walls: 0 | 1 | 2 | 3;
+  boss?: boolean;
+  temper: number;
+  army: UnitClass[];
+  formation: FormationId;
+}
+
+export interface ExpeditionDef {
+  name: string;
+  note: string;
+  days: number;
+  danger: number;
+  rank: RankId;
+  loot: GoodsMap;
+  coins: [number, number];
+  finds: string[];
+}
+
+export interface RankDef {
+  name: string;
+  renown: number;
+  squads: number;
+  plots: number;
+}
+
+export type GoalCheck =
+  | { kind: 'building'; id: BuildingId; count: number }
+  | { kind: 'roads' | 'villagers' | 'sales' | 'provinces' | 'techs' | 'plots' | 'squads' | 'expeditions' | 'requests' | 'combos'; count: number }
+  | { kind: 'made'; id: GoodId; count: number };
+
+export interface GoalDef {
+  title: string;
+  hint: string;
+  check: GoalCheck;
+  coins: number;
+  renown: number;
+}
+
+// ---------------------------------------------------------------- village state
+
+export interface Building {
+  id: number;
+  kind: BuildingId;
+  x: number;
+  y: number;
+  level: number;
+  input: GoodsMap;
+  output: GoodsMap;
+  progress: number;
+  crop: CropId | null;
+  /** Fixed recipe, or null to let the workshop choose. */
+  recipe: RecipeId | null;
+  /** Recipe in progress. */
+  making: RecipeId | null;
+  earned: number;
+}
+
+export type Task =
+  | { kind: 'idle'; wait: number }
+  | { kind: 'toWork' }
+  | { kind: 'work' }
+  | { kind: 'toHome' }
+  | { kind: 'rest' }
+  | { kind: 'fetch'; from: number; to: number; good: GoodId; qty: number }
+  | { kind: 'deliver'; to: number; good: GoodId; qty: number }
+  | { kind: 'away' };
+
+export interface Walker {
+  id: number;
+  x: number;
+  y: number;
+  /** Tile indexes of the whole walk. Shared with the path cache, so never edited. */
+  path: readonly number[];
+  /** Position in `path` of the tile being walked to. */
+  leg: number;
+  dir: 1 | -1;
+}
+
+export interface Villager extends Walker {
+  name: string;
+  look: number;
+  homeId: number;
+  workId: number | null;
+  stats: Record<StatId, number>;
+  level: number;
+  xp: number;
+  stamina: number;
+  traits: TraitId[];
+  gear: Record<GearSlot, string | null>;
+  squad: boolean;
+  gifts: number;
+  task: Task;
+}
+
+export interface Traveller extends Walker {
+  kind: TravellerKind;
+  look: number;
+  purse: number;
+  visits: number;
+  target: number | null;
+  wait: number;
+  seen: number[];
+  mood: 'plain' | 'happy' | 'sad';
+  leaving: boolean;
+}
+
+export interface PatronRequest {
+  id: number;
+  patron: string;
+  good: GoodId;
+  qty: number;
+  coins: number;
+  renown: number;
+  due: number;
+}
+
+export interface CaravanOffer {
+  gear: string | null;
+  good: GoodId | null;
+  qty: number;
+  coins: number;
+  sold: boolean;
+}
+
+export interface Caravan {
+  until: number;
+  offers: CaravanOffer[];
+}
+
+export interface ExpeditionRun {
+  id: number;
+  site: ExpeditionId;
+  members: number[];
+  returnDay: number;
+}
+
+export interface ProvinceState {
+  owned: boolean;
+  /** -100 at war … 100 sworn friends. */
+  relation: number;
+  tribute: number;
+  gifted: number;
+  truceUntil: number;
+  weakened: number;
+}
+
+export interface RaidWarning {
+  clan: string;
+  day: number;
+  payoff: number;
+}
+
+export interface VillageEvent {
+  day: number;
+  text: string;
+  tone: 'good' | 'bad' | 'plain';
+}
+
+export interface YearRecord {
+  year: number;
+  coins: number;
+  renown: number;
+  villagers: number;
+  provinces: number;
+  score: number;
+}
+
+export interface Totals {
+  sales: number;
+  earned: number;
+  made: GoodsMap;
+  expeditions: number;
+  requests: number;
+  battlesWon: number;
+  battlesLost: number;
+}
+
+export interface Settings {
+  sfx: boolean;
+  music: boolean;
+  sheetArt: boolean;
+  autoSkills: boolean;
+}
+
+export interface GameState {
+  version: number;
+  seed: number;
+  rng: number;
+  nextId: number;
+  /** 1 on the first playthrough, 2 after the first New Game+. */
+  cycle: number;
+  clanName: string;
+  clanColour: string;
+  day: number;
+  hour: number;
+  coins: number;
+  renown: number;
+  insight: number;
+  stock: Record<GoodId, number>;
+  /** World overlay, one byte per tile: see Overlay in world.ts. */
+  tiles: Uint8Array;
+  /** Bumped whenever tiles, plots, buildings or crops move, so caches know to rebuild. */
+  layoutRev: number;
+  plots: boolean[];
+  buildings: Building[];
+  villagers: Villager[];
+  travellers: Traveller[];
+  techs: TechId[];
+  gear: Record<string, number>;
+  requests: PatronRequest[];
+  caravan: Caravan | null;
+  expeditions: ExpeditionRun[];
+  provinces: Record<string, ProvinceState>;
+  raid: RaidWarning | null;
+  festivalUntil: number;
+  lastFestival: number;
+  hungry: boolean;
+  goal: number;
+  formation: FormationId;
+  log: VillageEvent[];
+  records: YearRecord[];
+  totals: Totals;
+  settings: Settings;
+}
+
+/** What a player command returns: the next state, or why nothing happened. */
+export type Result = { ok: true; state: GameState; text?: string } | { ok: false; why: string };
+
+/** Short-lived happenings the renderer and speakers react to. Never saved. */
+export type SimEvent =
+  | { kind: 'sale'; x: number; y: number; coins: number }
+  | { kind: 'made'; x: number; y: number; good: GoodId; qty: number }
+  | { kind: 'levelUp'; x: number; y: number; name: string }
+  | { kind: 'notice'; text: string; tone: VillageEvent['tone'] }
+  | { kind: 'newDay' }
+  | { kind: 'newSeason'; season: SeasonId }
+  | { kind: 'goal'; text: string };
+
+// ---------------------------------------------------------------- world caches
+
+export interface WorldTerrain {
+  ground: Uint8Array;
+  height: Uint8Array;
+}
+
+export interface BuildingLinks {
+  /** Tile a walker stands on to use the building; -1 when boxed in. */
+  door: number;
+  /** The door is on a road that reaches the highway. */
+  onRoad: boolean;
+  bonus: Record<ComboEffect, number>;
+  combos: ComboDef[];
+  charm: number;
+  nearWater: boolean;
+}
+
+export interface Layout {
+  terrain: WorldTerrain;
+  /** Building id per tile, 0 when free. */
+  occupied: Int32Array;
+  /** Villager step cost per tile, 0 when impassable. */
+  walk: Uint8Array;
+  /** Traveller step cost: roads joined to the highway only. */
+  road: Uint8Array;
+  charm: Float32Array;
+  links: Map<number, BuildingLinks>;
+  gates: [number, number];
+  paths: Map<number, readonly number[] | null>;
+}
+
+// ---------------------------------------------------------------- battle
+
+export type UnitState = 'march' | 'fight' | 'rout' | 'dead' | 'gone';
+
+export interface BattleUnit {
+  id: number;
+  side: 0 | 1;
+  squad: number;
+  hero: boolean;
+  cls: UnitClass;
+  x: number;
+  y: number;
+  /** Place in the formation the unit returns to when nothing is near. */
+  homeX: number;
+  homeY: number;
+  face: 1 | -1;
+  hp: number;
+  maxHp: number;
+  attack: number;
+  defence: number;
+  range: number;
+  speed: number;
+  reload: number;
+  cooldown: number;
+  antiCavalry: number;
+  target: number;
+  state: UnitState;
+  /** Seconds since the last blow or shot, for animation. */
+  sinceAct: number;
+  sinceHurt: number;
+  onWall: boolean;
+  /** Holding an unspent cavalry-charge blow. */
+  charged: boolean;
+}
+
+export interface BattleSquad {
+  id: number;
+  side: 0 | 1;
+  name: string;
+  villagerId: number | null;
+  cls: UnitClass;
+  level: number;
+  boss: boolean;
+  skill: SkillId;
+  skillPower: number;
+  skillReady: number;
+  skillActive: number;
+  morale: number;
+  size: number;
+  alive: number;
+  routed: boolean;
+  /** Cavalry and ninja sweep round the edge before striking. */
+  flanking: -1 | 0 | 1;
+  look: { armour: string | null; mount: string | null };
+}
+
+export interface Projectile {
+  kind: 'arrow' | 'ball' | 'star';
+  side: 0 | 1;
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  t: number;
+  life: number;
+  damage: number;
+  target: number;
+}
+
+export interface SmokePuff {
+  x: number;
+  y: number;
+  r: number;
+  age: number;
+  life: number;
+}
+
+export interface GateState {
+  hp: number;
+  maxHp: number;
+  x: number;
+}
+
+export type BattleEvent =
+  | { kind: 'clash' | 'shot' | 'volley' | 'hoof' | 'fall' | 'gate' | 'horn'; x: number; y: number }
+  | { kind: 'skill'; squad: number; skill: SkillId }
+  | { kind: 'text'; text: string; side: 0 | 1 };
+
+export interface HeroSpec {
+  name: string;
+  villagerId: number | null;
+  cls: UnitClass;
+  level: number;
+  attack: number;
+  defence: number;
+  speed: number;
+  might: number;
+  morale: number;
+  antiCavalry: number;
+  troops: number;
+  boss: boolean;
+  armour: string | null;
+  mount: string | null;
+}
+
+export interface BattleSetup {
+  seed: number;
+  title: string;
+  weather: WeatherId;
+  terrain: ProvinceTerrain;
+  walls: number;
+  siege: number;
+  allies: HeroSpec[];
+  /** One list of squads per stage; the last wave carries the general. */
+  waves: HeroSpec[][];
+  formations: [FormationId, FormationId];
+  colours: [string, string];
+  names: [string, string];
+}
+
+export interface Battle {
+  setup: BattleSetup;
+  time: number;
+  rng: number;
+  stage: number;
+  stageClock: number;
+  squads: BattleSquad[];
+  units: BattleUnit[];
+  shots: Projectile[];
+  smoke: SmokePuff[];
+  gate: GateState | null;
+  formations: [FormationId, FormationId];
+  formationReady: number;
+  stance: 'advance' | 'hold';
+  autoSkills: boolean;
+  events: BattleEvent[];
+  outcome: 'win' | 'loss' | null;
+}
+
+/** What a battle was fought for, kept by the app while the battle runs. */
+export interface BattleCause {
+  kind: 'conquest' | 'raid';
+  clan: string;
+}
