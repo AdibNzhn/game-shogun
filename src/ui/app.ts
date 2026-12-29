@@ -81,7 +81,7 @@ export class App {
         <div id="left"><section id="goal" aria-label="Goal"></section></div>
         <canvas id="mini" aria-label="Minimap"></canvas>
         <div id="raid"></div>
-        <aside id="panel" hidden><header><h2></h2><button type="button" class="close" data-act="close" aria-label="Close">✕</button></header><div id="body"></div></aside>
+        <aside id="panel" hidden><header><button type="button" class="back" data-act="back" hidden><span aria-hidden="true">‹</span> Back</button><h2></h2><button type="button" class="close" data-act="close" aria-label="Close">✕</button></header><div id="body"></div></aside>
         <div id="tool" hidden></div>
         <nav id="dock" aria-label="Panels"></nav>
       </div>
@@ -276,6 +276,7 @@ export class App {
 
   private open(panel: PanelId, id?: number): void {
     const { view } = this;
+    view.trail = [];
     view.panel = panel;
     if (panel === 'building') view.building = id ?? null;
     if (panel === 'villager') { view.villager = id ?? null; view.slot = null; }
@@ -284,13 +285,40 @@ export class App {
     audio.play('page');
   }
 
+  /** Open a villager or building from inside another panel, remembering the way back. */
+  private follow(panel: 'building' | 'villager', id: number): void {
+    const { view } = this;
+    const from = view.panel;
+    const trail = from ? [...view.trail, { panel: from, id: from === 'building' ? view.building : from === 'villager' ? view.villager : null, scroll: this.at('body').scrollTop }] : [];
+    // Returning to somewhere already on the trail shortens it instead of going round in circles.
+    const seen = trail.findIndex((t) => t.panel === panel && t.id === id);
+    this.open(panel, id);
+    view.trail = seen >= 0 ? trail.slice(0, seen) : trail;
+  }
+
+  private back(): void {
+    const trail = [...this.view.trail];
+    let to = trail.pop();
+    // A building can be pulled down while its worker is on show.
+    while (to?.panel === 'building' && !this.state.buildings.some((b) => b.id === to?.id)) to = trail.pop();
+    if (!to) {
+      this.act('close', '', '');
+      return;
+    }
+    this.open(to.panel, to.id ?? undefined);
+    this.view.trail = trail;
+    this.paint();
+    this.at('body').scrollTop = to.scroll;
+  }
+
   act(name: string, a: string, b: string): void {
     const { view, state: s } = this;
     const id = Number(a);
     switch (name) {
       case 'panel': if (view.panel === a) this.act('close', '', ''); else this.open(a as PanelId); break;
       case 'close': view.panel = null; view.building = null; view.villager = null; break;
-      case 'building': case 'villager': this.open(name, id); break;
+      case 'building': case 'villager': this.follow(name, id); break;
+      case 'back': this.back(); break;
       case 'speed': view.speed = id; audio.play('click'); break;
       case 'goal': view.goalOpen = !view.goalOpen; break;
       case 'buildTab': view.buildTab = a as View['buildTab']; break;
@@ -556,6 +584,7 @@ export class App {
       panel.classList.toggle('wide', !!def.wide);
       this.at('hud').classList.toggle('covered', !!def.wide);
       (panel.querySelector('h2') as HTMLElement).textContent = title;
+      (panel.querySelector('.back') as HTMLElement).hidden = !v.trail.length || (v.panel !== 'building' && v.panel !== 'villager');
       render(this.at('body'), def.html(page));
     }
     else this.at('hud').classList.remove('covered');

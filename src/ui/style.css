@@ -92,7 +92,11 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: s
 #panel header { display: flex; align-items: center; justify-content: space-between; background: var(--indigo); color: #fff6e0; padding-left: 12px; flex: none; }
 #panel h2 { margin: 0; font-size: 22px; line-height: 1.1; }
 .close { width: 48px; height: 44px; font: 600 22px var(--display); text-align: center; }
-.close:hover { background: var(--torii); }
+.back { height: 44px; padding: 0 12px 0 0; margin-right: 12px; font: 600 16px var(--display); color: inherit; border-right: 2px solid rgb(255 246 224 / .25); white-space: nowrap; }
+.back span { font-size: 24px; line-height: 1; vertical-align: -2px; }
+.back[hidden] { display: none; }
+#panel header .close { margin-left: auto; }
+.close:hover, .back:hover { background: var(--torii); }
 #body { overflow-y: auto; padding: 8px 14px 18px; flex: 1; overscroll-behavior: contain; scrollbar-color: var(--line) transparent; }
 .btn { min-height: 44px; padding: 7px 14px; background: var(--paper-dim); box-shadow: inset 0 0 0 2px var(--line), inset 0 -5px 0 rgb(43 33 37 / .12); font-size: 16px; }
 .btn:hover { filter: brightness(1.05); }
