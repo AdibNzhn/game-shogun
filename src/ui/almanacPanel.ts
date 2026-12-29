@@ -22,6 +22,7 @@ export function almanacPanel(p: Page): string {
 const guide = (): string => `
   <h3>The chain</h3><p>Fields, camps and mines make raw goods. Workshops turn them into better ones. Shops sell them to travellers. Free villagers carry everything between the three, so leave a few without a post.</p>
   <h3>Roads</h3><p>Travellers keep to the road. A shop with no road to the highway sells nothing. Villagers can cross grass, only slower.</p>
+  <h3>Changing the land</h3><p>In Build, Clear fells trees for timber and breaks rock for ore; drag to clear a whole area. Move picks up any building and sets it down elsewhere for free, with its level, workers and goods. Keep some woodland and rock: a new lumber camp or mine must stand near them.</p>
   <h3>People</h3><p>Work tires villagers and they walk home to sleep. Shorter walks, cherry trees near houses and full bellies keep them working. Gifts, work and battles raise their level.</p>
   <h3>Winter</h3><p>Rice, soybeans and tea barely grow in the snow. Lay in rice during autumn, or plant buckwheat.</p>
   <h3>War</h3><p>Any villager can lead a squad; the weapon decides which kind. Spears stop cavalry, cavalry catches archers and gunners, swords cut down spears. Gifts and truces keep neighbours from raiding.</p>

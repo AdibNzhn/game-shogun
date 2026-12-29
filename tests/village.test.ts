@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { assign, build, buyPlot, layRoad, sendExpedition, siteProblem, welcomeSettler } from '../src/game/commands';
+import { assign, build, buyPlot, clearArea, clearing, clearTile, layRoad, moveBuilding, sendExpedition, siteProblem, welcomeSettler } from '../src/game/commands';
 import { BUILDINGS, CLAN_IDS, CLANS, COMBOS, GEAR, GOALS, NEIGHBOURS, RECIPES, TECHS } from '../src/game/data';
 import { findPath } from '../src/game/pathfinding';
 import { honours, ranking } from '../src/game/rankings';
 import { deserialise, migrate, newGame, serialise } from '../src/game/state';
 import type { BuildingId, GameState, Result } from '../src/game/types';
 import { advanceVillage } from '../src/game/villageSim';
-import { layoutOf, tileAt, tileX, WORLD } from '../src/game/world';
+import { Ground, layoutOf, terrainFor, tileAt, tileX, WORLD } from '../src/game/world';
 
 const ok = (r: Result): GameState => {
   if (!r.ok) throw new Error(r.why);
@@ -163,5 +163,67 @@ describe('rankings', () => {
     const old = JSON.parse(serialise(newGame(4))) as { villagers: { deeds?: unknown }[] };
     old.villagers.forEach((v) => { delete v.deeds; });
     expect(deserialise(JSON.stringify(old)).villagers[0].deeds).toEqual({ hours: 0, hauled: 0, sold: 0, wins: 0 });
+  });
+});
+
+describe('changing the land', () => {
+  const owned = (): GameState => ({ ...rich(newGame(21)), plots: Array(9).fill(true) as boolean[], layoutRev: 2 });
+  it('breaks rock into ore, and the ground can then be used', () => {
+    const s = owned();
+    const { ground, height } = terrainFor(s.seed);
+    const at = ground.findIndex((g, i) => g === Ground.rock && [i + 1, i + WORLD, i + WORLD + 1].every((n) => ground[n] === Ground.rock && height[n] === height[i]));
+    const area = [at, at + 1, at + WORLD, at + WORLD + 1];
+    const [x, y] = [tileX(at), Math.floor(at / WORLD)];
+    expect(siteProblem(s, 'house', x, y)).toContain('rock');
+    expect(clearing(s, area)).toMatchObject({ trees: 0, rocks: 4, coins: 100 });
+    const cut = ok(clearArea(s, area));
+    expect([s.coins - cut.coins, cut.stock.ore - s.stock.ore]).toEqual([100, 8]);
+    expect(layoutOf(cut).walk[at]).toBeGreaterThan(0);
+    expect(siteProblem(cut, 'house', x, y)).toBe(null);
+    expect(siteProblem(deserialise(serialise(cut)), 'house', x, y)).toBe(null);
+    expect(clearArea(cut, area).ok).toBe(false);
+    expect(clearTile({ ...s, coins: 3 }, at).ok).toBe(false);
+  });
+  it('leaves roads, buildings and other people’s land alone when clearing an area', () => {
+    const s = { ...rich(newGame(21)), layoutRev: 3 };
+    const all = Array.from({ length: WORLD * WORLD }, (_, i) => i);
+    const c = clearing(s, all);
+    expect(c.trees).toBeGreaterThan(0);
+    const cut = ok(clearArea(s, all));
+    expect(cut.buildings).toEqual(s.buildings);
+    expect(cut.tiles.filter((t) => t === 1).length).toBe(s.tiles.filter((t) => t === 1).length);
+    expect(cut.tiles.filter((t) => t === 2).length - s.tiles.filter((t) => t === 2).length).toBe(c.trees + c.rocks);
+  });
+  it('moves a working shop with its people and goods, and the village carries on', () => {
+    let s = place(place(rich(newGame(9)), 'paddy'), 'teaShop');
+    const [paddy, shop] = s.buildings.slice(-2);
+    s = ok(assign(ok(assign(s, s.villagers[0].id, shop.id)), s.villagers[1].id, paddy.id));
+    s.buildings = s.buildings.map((b) => (b.id === shop.id ? { ...b, level: 3, input: { tea: 400 } } : b));
+    s = advanceVillage(s, 60).state;
+    const before = s.buildings.find((b) => b.id === shop.id)!;
+    const [x, y] = spotFor(s, 'teaShop');
+    const goods = (o: GameState): number => o.villagers.reduce((n, v) => n + (v.task.kind === 'deliver' ? v.task.qty : 0), Object.values(o.stock).reduce((n, q) => n + q, 0));
+    freeze(s.villagers);
+    freeze(s.buildings);
+    let moved = ok(moveBuilding(s, shop.id, x, y));
+    expect(moved.buildings.find((b) => b.id === shop.id)).toEqual({ ...before, x, y });
+    expect(moved.villagers[0].workId).toBe(shop.id);
+    expect(moved.coins).toBe(s.coins);
+    expect(goods(moved)).toBeCloseTo(goods(s));
+    expect(siteProblem(moved, 'lantern', before.x, before.y)).toBe(null);
+    const earned = moved.totals.earned;
+    moved = advanceVillage(moved, 24 * 12).state;
+    expect(moved.totals.earned).toBeGreaterThan(earned);
+  });
+  it('lets a building shift by one tile, but not onto another or nowhere', () => {
+    const s = place(rich(newGame(9)), 'house');
+    const manor = s.buildings[0];
+    const house = s.buildings.at(-1)!;
+    expect(moveBuilding(s, house.id, house.x, house.y).ok).toBe(false);
+    expect(moveBuilding(s, house.id, manor.x, manor.y).ok).toBe(false);
+    const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => moveBuilding(s, house.id, house.x + dx, house.y + dy));
+    expect(near.some((r) => r.ok)).toBe(true);
+    const far = ok(moveBuilding(s, manor.id, ...spotFor(s, 'house')));
+    expect(advanceVillage(far, 24 * 6).state.villagers.length).toBe(far.villagers.length);
   });
 });

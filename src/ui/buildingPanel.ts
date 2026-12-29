@@ -106,6 +106,7 @@ export function buildingPanel(p: Page): string {
 
     <div class="foot">
       ${when(def.role !== 'decor' && b.level < MAX_LEVEL, () => button('upgrade', `Improve to level ${b.level + 1}<span class="costs">${price(s, upgradePrice(b))}</span>`, { a: b.id, cls: 'btn main' }))}
+      ${button('move', 'Move', { a: b.id })}
       ${when(b.kind !== 'manor', () => button('demolish', v.sure === `demolish${b.id}` ? 'Tap again to pull down' : 'Pull down', { a: b.id, cls: 'btn danger' }))}
     </div>`;
 }

@@ -11,7 +11,7 @@ import { darkness, seasonOf } from '../game/rules';
 import { siteProblem } from '../game/commands';
 import type { Building, BuildingId, GameState, GoodId, Layout, SeasonId, SimEvent, Traveller, Villager, WeatherId } from '../game/types';
 import { TRAVELLERS, GEAR } from '../game/data';
-import { Ground, inWorld, isTree, layoutOf, Overlay, PLOT, plotOf, PLOTS_ACROSS, sizeOf, tileAt, tileX, tileY, WORLD } from '../game/world';
+import { Ground, inWorld, isRock, isTree, layoutOf, Overlay, PLOT, plotOf, PLOTS_ACROSS, sizeOf, tileAt, tileX, tileY, WORLD } from '../game/world';
 import { iconImage } from './icons';
 import { grain, hex, mix, Pixels, shade, TILE_H, TILE_W } from './pixels';
 import type { RGB } from './pixels';
@@ -38,7 +38,7 @@ export interface Camera {
 export interface VillageView {
   hover: number;
   /** Building being placed, road stroke, or a plain cursor. */
-  tool: { kind: 'none' } | { kind: 'build'; id: BuildingId } | { kind: 'road'; line: number[]; bad: boolean } | { kind: 'clear' };
+  tool: { kind: 'none' } | { kind: 'build'; id: BuildingId } | { kind: 'road'; line: number[]; bad: boolean } | { kind: 'clear'; tiles: number[]; bad: boolean } | { kind: 'move'; id: number | null };
   selectedBuilding: number | null;
   selectedVillager: number | null;
   hoverPlot: number;
@@ -321,7 +321,7 @@ export class VillageRenderer {
     for (let y = 0; y < WORLD; y++) for (let x = 0; x < WORLD; x++) {
       const i = tileAt(x, y);
       const tree = isTree(terrain, s.tiles, i);
-      if (!tree && terrain.ground[i] !== Ground.rock) continue;
+      if (!tree && !isRock(terrain, s.tiles, i)) continue;
       const roll = hash2(x, y, s.seed + 3);
       const variant = Math.floor(hash2(x, y, s.seed + 4) * 3);
       const grove = hash2(Math.floor(x / 9), Math.floor(y / 9), s.seed + 6);
@@ -407,7 +407,7 @@ export class VillageRenderer {
     for (const o of this.statics) {
       if (!inView(o.x, o.y)) continue;
       while (m < movers.length && movers[m].depth < o.depth) movers[m++].draw();
-      ctx.globalAlpha = o.dim ? 0.32 : 1;
+      ctx.globalAlpha = o.dim || (o.building && view.tool.kind === 'move' && o.building.id === view.tool.id) ? 0.32 : 1;
       this.blit(o.sprite.image, o.x - o.sprite.ax, o.y - o.sprite.ay);
       drawn++;
       if (o.building && o.building.level > 1) this.drawLevel(o);
@@ -499,18 +499,27 @@ export class VillageRenderer {
     if (view.tool.kind === 'road') {
       for (const i of view.tool.line) this.diamond(tileX(i), tileY(i), 1, height[i], view.tool.bad ? 'rgba(214,60,48,.45)' : 'rgba(255,232,170,.6)', null);
     }
+    if (view.tool.kind === 'move' && view.hover >= 0) {
+      const over = view.tool.id === null ? s.buildings.find((o) => o.id === layout.occupied[view.hover]) : undefined;
+      if (over) this.diamond(over.x, over.y, sizeOf(over.kind), height[tileAt(over.x, over.y)], 'rgba(255,240,170,.45)', '#fff3b0');
+      if (over || view.tool.id !== null) return;
+    }
     if (view.hover >= 0 && view.tool.kind !== 'build') {
       this.diamond(tileX(view.hover), tileY(view.hover), 1, height[view.hover], null, view.tool.kind === 'clear' ? '#d63c30' : 'rgba(255,255,255,.7)');
     }
   }
 
   private drawGhost(s: GameState, layout: Layout, view: VillageView, season: SeasonId): void {
-    if (view.tool.kind !== 'build' || view.hover < 0) return;
+    const { tool } = view;
+    // Over the trees and rocks, which would otherwise hide what is about to go.
+    if (tool.kind === 'clear') for (const i of tool.tiles) this.diamond(tileX(i), tileY(i), 1, layout.terrain.height[i], tool.bad ? 'rgba(60,14,10,.6)' : 'rgba(214,60,48,.45)', '#ffc7bf');
+    const moving = tool.kind === 'move' ? s.buildings.find((b) => b.id === tool.id) : undefined;
+    const kind = tool.kind === 'build' ? tool.id : moving?.kind;
+    if (!kind || view.hover < 0) return;
     const { ctx } = this;
-    const kind = view.tool.id;
     const x = tileX(view.hover), y = tileY(view.hover);
     const lift = layout.terrain.height[view.hover];
-    const fine = siteProblem(s, kind, x, y) === null;
+    const fine = siteProblem(s, kind, x, y, moving?.id) === null;
     this.diamond(x, y, sizeOf(kind), lift, fine ? 'rgba(120,220,130,.5)' : 'rgba(214,60,48,.5)', fine ? '#d9ffd2' : '#ffc7bf');
     const glow = BUILDINGS[kind].charm;
     if (glow) {
@@ -520,7 +529,7 @@ export class VillageRenderer {
       ctx.ellipse(cx, cy - lift * LIFT, (glow.radius + 0.5) * TILE_W * 0.71, (glow.radius + 0.5) * TILE_H * 0.71, 0, 0, 7);
       ctx.stroke();
     }
-    const sprite = this.atlas.building(kind, season, 1, kind === 'field' ? 'buckwheat' : 'rice');
+    const sprite = moving ? this.spriteFor(moving, season) : this.atlas.building(kind, season, 1, kind === 'field' ? 'buckwheat' : 'rice');
     const [px, py] = this.footOf({ kind, x, y }, sprite);
     ctx.globalAlpha = 0.72;
     ctx.drawImage(sprite.image, px - sprite.ax, py - sprite.ay - lift * LIFT);

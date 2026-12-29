@@ -4,7 +4,7 @@ import type { RankingId } from '../game/rankings';
 import type { Sprite, SpriteAtlas } from '../render/spriteAtlas';
 
 export type PanelId = 'build' | 'people' | 'trade' | 'study' | 'journeys' | 'clans' | 'almanac' | 'settings' | 'auto' | 'foe' | 'building' | 'villager';
-export type Tool = { kind: 'none' } | { kind: 'build'; id: BuildingId } | { kind: 'road' } | { kind: 'clear' };
+export type Tool = { kind: 'none' } | { kind: 'build'; id: BuildingId } | { kind: 'road' } | { kind: 'clear' } | { kind: 'move'; id: number | null };
 export type BuildTab = 'farm' | 'work' | 'shop' | 'town' | 'garden';
 export type AlmanacTab = 'goods' | 'combos' | 'war' | 'heroes' | 'gear' | 'chronicle' | 'guide';
 

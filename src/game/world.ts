@@ -73,6 +73,7 @@ export function startingTiles(): Uint8Array {
 }
 
 export const isTree = (l: WorldTerrain, tiles: Uint8Array, i: number): boolean => l.ground[i] === Ground.forest && tiles[i] === Overlay.none;
+export const isRock = (l: WorldTerrain, tiles: Uint8Array, i: number): boolean => l.ground[i] === Ground.rock && tiles[i] === Overlay.none;
 
 // ---------------------------------------------------------------- distances
 
@@ -143,7 +144,7 @@ function buildLayout(state: GameState): Layout {
       const i = tileAt(x, y);
       if (occupied[i] || !state.plots[plotOf(x, y)]) continue;
       if (state.tiles[i] === Overlay.road) walk[i] = 1;
-      else if (ground[i] === Ground.water || ground[i] === Ground.rock) walk[i] = 0;
+      else if (ground[i] === Ground.water || isRock(terrain, state.tiles, i)) walk[i] = 0;
       else walk[i] = isTree(terrain, state.tiles, i) ? 6 : 3;
     }
   }

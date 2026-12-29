@@ -104,6 +104,9 @@ export const BRIDGE_COST = 30;
 export const CLEAR_COST = 12;
 /** Timber from felling one woodland tile. */
 export const CLEAR_WOOD = 3;
+/** Breaking up one tile of bare rock, and the ore that turns up in it. */
+export const ROCK_COST = 25;
+export const ROCK_ORE = 2;
 
 export const COMBOS: ComboDef[] = [
   { name: 'Lamplit tea', target: 'teaShop', partner: 'lantern', radius: 2, effect: 'sale', value: 0.2 },

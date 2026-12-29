@@ -1,6 +1,6 @@
 /** Everything the player can do. Each command takes a state and returns a new one, or a reason. */
 import {
-  BRIDGE_COST, BUILDINGS, CLEAR_COST, CLEAR_WOOD, CROPS, EXPEDITIONS, GEAR, GOODS, MAX_LEVEL, PLOT_COSTS, RANKS, ROAD_COST, TECHS,
+  BRIDGE_COST, BUILDINGS, CLEAR_COST, CLEAR_WOOD, CROPS, EXPEDITIONS, GEAR, GOODS, MAX_LEVEL, PLOT_COSTS, RANKS, ROAD_COST, ROCK_COST, ROCK_ORE, TECHS,
 } from './data';
 import { canForge, maxSquads } from './campaign';
 import { bedCount, rankOf, recipesAt } from './rules';
@@ -8,7 +8,7 @@ import { draftOf, newBuilding, newVillager } from './state';
 import type {
   Building, BuildingId, CropId, ExpeditionId, GameState, GearSlot, GoodId, GoodsMap, RecipeId, Result, TechId, Villager,
 } from './types';
-import { anyNear, Ground, HIGHWAY_Y, HOME_PLOT, inWorld, isTree, layoutOf, Overlay, PLOTS_ACROSS, plotOf, sizeOf, terrainFor, tileAt, tileX, tileY } from './world';
+import { anyNear, Ground, HIGHWAY_Y, HOME_PLOT, inWorld, isRock, isTree, layoutOf, Overlay, PLOTS_ACROSS, plotOf, sizeOf, terrainFor, tileAt, tileX, tileY } from './world';
 
 const no = (why: string): Result => ({ ok: false, why });
 
@@ -54,8 +54,8 @@ const treesUnder = (state: GameState, kind: BuildingId, x: number, y: number): n
   return n;
 };
 
-/** Null when the spot is fine, otherwise the first problem with it. */
-export function siteProblem(state: GameState, kind: BuildingId, x: number, y: number): string | null {
+/** Null when the spot is fine, otherwise the first problem with it. A building on the move does not get in its own way. */
+export function siteProblem(state: GameState, kind: BuildingId, x: number, y: number, moving = 0): string | null {
   const layout = layoutOf(state);
   const { ground, height } = layout.terrain;
   const size = sizeOf(kind);
@@ -65,16 +65,16 @@ export function siteProblem(state: GameState, kind: BuildingId, x: number, y: nu
     for (let dx = 0; dx < size; dx++) {
       const i = tileAt(x + dx, y + dy);
       if (!state.plots[plotOf(x + dx, y + dy)]) return 'You do not own that land yet.';
-      if (layout.occupied[i]) return 'Something already stands there.';
+      if (layout.occupied[i] && layout.occupied[i] !== moving) return 'Something already stands there.';
       if (state.tiles[i] === Overlay.road) return 'That would block a road.';
       if (ground[i] === Ground.water) return 'That is water.';
-      if (ground[i] === Ground.rock) return 'That is solid rock.';
+      if (isRock(layout.terrain, state.tiles, i)) return 'That is solid rock. Clear it first.';
       if (height[i] !== level) return 'The ground is not level there.';
     }
   }
   const near = BUILDINGS[kind].gathers?.near;
   if (near === 'forest' && !anyNear(x, y, size, 3, (i) => isTree(layout.terrain, state.tiles, i))) return 'A lumber camp needs woodland within three tiles.';
-  if (near === 'rock' && !anyNear(x, y, size, 2, (i) => ground[i] === Ground.rock)) return 'A mine needs bare rock within two tiles.';
+  if (near === 'rock' && !anyNear(x, y, size, 2, (i) => isRock(layout.terrain, state.tiles, i))) return 'A mine needs bare rock within two tiles.';
   return null;
 }
 
@@ -104,7 +104,7 @@ export function roadProblem(state: GameState, i: number): string | null {
   const layout = layoutOf(state);
   if (!state.plots[plotOf(tileX(i), tileY(i))]) return 'You do not own that land yet.';
   if (layout.occupied[i]) return 'A building stands there.';
-  if (layout.terrain.ground[i] === Ground.rock) return 'That is solid rock.';
+  if (isRock(layout.terrain, state.tiles, i)) return 'That is solid rock. Clear it first.';
   return null;
 }
 
@@ -139,20 +139,99 @@ export function clearTile(state: GameState, i: number): Result {
   if (!state.plots[plotOf(tileX(i), tileY(i))]) return no('You do not own that land yet.');
   const b = state.buildings.find((o) => o.id === layout.occupied[i]);
   if (b) return demolish(state, b.id);
-  const road = state.tiles[i] === Overlay.road;
-  const tree = isTree(terrain, state.tiles, i);
-  if (!road && !tree) return no('There is nothing to clear.');
-  if (road && tileY(i) === HIGHWAY_Y) return no('The highway belongs to the shogun. Leave it be.');
-  if (tree && state.coins < CLEAR_COST) return no(`Felling costs ${CLEAR_COST} coins.`);
+  if (isTree(terrain, state.tiles, i) || isRock(terrain, state.tiles, i)) return clearArea(state, [i]);
+  if (state.tiles[i] !== Overlay.road) return no('There is nothing to clear.');
+  if (tileY(i) === HIGHWAY_Y) return no('The highway belongs to the shogun. Leave it be.');
   const s = draftOf(state);
   s.tiles = state.tiles.slice();
   s.tiles[i] = Overlay.cleared;
-  if (tree) {
-    s.coins -= CLEAR_COST;
-    s.stock.wood += CLEAR_WOOD;
-  } else s.coins += Math.floor(ROAD_COST / 2);
+  s.coins += Math.floor(ROAD_COST / 2);
   s.layoutRev++;
   return { ok: true, state: s };
+}
+
+export interface Clearing {
+  tiles: number[];
+  trees: number;
+  rocks: number;
+  coins: number;
+}
+
+/** What clearing these tiles would take. Only trees and rock on your own land count; roads and buildings are left alone. */
+export function clearing(state: GameState, area: readonly number[]): Clearing {
+  const terrain = terrainFor(state.seed);
+  const { occupied } = layoutOf(state);
+  const c: Clearing = { tiles: [], trees: 0, rocks: 0, coins: 0 };
+  for (const i of area) {
+    if (occupied[i] || !state.plots[plotOf(tileX(i), tileY(i))]) continue;
+    if (isTree(terrain, state.tiles, i)) c.trees++;
+    else if (isRock(terrain, state.tiles, i)) c.rocks++;
+    else continue;
+    c.tiles.push(i);
+  }
+  c.coins = c.trees * CLEAR_COST + c.rocks * ROCK_COST;
+  return c;
+}
+
+export function clearArea(state: GameState, area: readonly number[]): Result {
+  const c = clearing(state, area);
+  if (!c.tiles.length) return no('There are no trees or rocks of yours there.');
+  if (state.coins < c.coins) return no(`Clearing that costs ${c.coins} coins.`);
+  const s = draftOf(state);
+  s.coins -= c.coins;
+  s.stock.wood += c.trees * CLEAR_WOOD;
+  s.stock.ore += c.rocks * ROCK_ORE;
+  s.tiles = state.tiles.slice();
+  for (const i of c.tiles) s.tiles[i] = Overlay.cleared;
+  s.layoutRev++;
+  return { ok: true, state: s };
+}
+
+/** Moving is free, apart from felling whatever grows on the new spot. */
+export const movePrice = (state: GameState, b: Building, x: number, y: number): number => treesUnder(state, b.kind, x, y) * CLEAR_COST;
+
+export function moveProblem(state: GameState, b: Building, x: number, y: number): string | null {
+  if (b.x === x && b.y === y) return 'It stands here now. Choose a new spot.';
+  const coins = movePrice(state, b, x, y);
+  return siteProblem(state, b.kind, x, y, b.id) ?? (state.coins < coins ? `Felling the trees there costs ${coins} coins.` : null);
+}
+
+/** Pick a building up and set it down elsewhere, with its level, its people and everything on its shelves. */
+export function moveBuilding(state: GameState, id: number, x: number, y: number): Result {
+  const b = state.buildings.find((o) => o.id === id);
+  if (!b) return no('That building is gone.');
+  const why = moveProblem(state, b, x, y);
+  if (why) return no(why);
+  const s = draftOf(state);
+  s.coins -= movePrice(state, b, x, y);
+  s.stock.wood += treesUnder(state, b.kind, x, y) * CLEAR_WOOD;
+  s.tiles = state.tiles.slice();
+  for (let dy = 0; dy < sizeOf(b.kind); dy++) for (let dx = 0; dx < sizeOf(b.kind); dx++) s.tiles[tileAt(x + dx, y + dy)] = Overlay.cleared;
+  s.buildings = s.buildings.map((o) => (o.id === id ? { ...o, x, y } : o));
+  turnBack(s, id);
+  // Shoppers on their way to the old door look round again.
+  for (const t of s.travellers) {
+    if (t.target !== id) continue;
+    t.target = null;
+    t.path = [];
+    t.leg = 0;
+  }
+  s.layoutRev++;
+  return { ok: true, state: s };
+}
+
+/** Everyone in this building or on the way to it stops to think again. What they carry goes to the storehouse. */
+function turnBack(s: GameState, id: number): void {
+  for (const v of s.villagers) {
+    const t = v.task;
+    const bound = t.kind === 'work' || t.kind === 'toWork' ? v.workId === id : t.kind === 'rest' || t.kind === 'toHome' ? v.homeId === id
+      : t.kind === 'fetch' ? t.from === id || t.to === id : t.kind === 'deliver' && t.to === id;
+    if (!bound) continue;
+    if (t.kind === 'deliver') s.stock[t.good] += t.qty;
+    v.task = { kind: 'idle', wait: 0 };
+    v.path = [];
+    v.leg = 0;
+  }
 }
 
 export function demolish(state: GameState, id: number): Result {
@@ -167,17 +246,8 @@ export function demolish(state: GameState, id: number): Result {
   s.coins += Math.floor(cost.coins / 2);
   for (const g in cost.goods) s.stock[g as GoodId] += Math.floor((cost.goods[g as GoodId] as number) / 2);
   for (const shelf of [b.input, b.output]) for (const g in shelf) s.stock[g as GoodId] += Math.floor(shelf[g as GoodId] as number);
-  for (const v of s.villagers) {
-    const t = v.task;
-    if (v.workId === id) v.workId = null;
-    const lost = v.homeId === id || (t.kind === 'work' && v.workId === null) || (t.kind === 'toWork' && v.workId === null)
-      || (t.kind === 'fetch' && (t.from === id || t.to === id)) || (t.kind === 'deliver' && t.to === id);
-    if (!lost || t.kind === 'away') continue;
-    if (t.kind === 'deliver') s.stock[t.good] += t.qty;
-    v.task = { kind: 'idle', wait: 0 };
-    v.path = [];
-    v.leg = 0;
-  }
+  turnBack(s, id);
+  for (const v of s.villagers) if (v.workId === id) v.workId = null;
   rehouse(s);
   s.layoutRev++;
   return { ok: true, state: s, text: `${BUILDINGS[b.kind].name} pulled down. Half its cost is returned.` };

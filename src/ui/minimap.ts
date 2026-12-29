@@ -37,7 +37,7 @@ export class Minimap {
     const winter = season === 'winter';
     for (let i = 0; i < TILES; i++) {
       const g = layout.terrain.ground[i];
-      let c: RGB = g === Ground.water ? hex('#5aa3bd') : g === Ground.rock ? hex('#8c877f') : g === Ground.forest && s.tiles[i] === Overlay.none ? hex(season === 'autumn' ? '#a0662e' : '#4d7a3a') : hex(winter ? '#e4ebef' : season === 'autumn' ? '#b3a04c' : '#86b14e');
+      let c: RGB = g === Ground.water ? hex('#5aa3bd') : g === Ground.rock && s.tiles[i] === Overlay.none ? hex('#8c877f') : g === Ground.forest && s.tiles[i] === Overlay.none ? hex(season === 'autumn' ? '#a0662e' : '#4d7a3a') : hex(winter ? '#e4ebef' : season === 'autumn' ? '#b3a04c' : '#86b14e');
       if (s.tiles[i] === Overlay.road) c = hex('#e6c78e');
       if (!s.plots[plotOf(tileX(i), tileY(i))]) c = mix(c, hex('#5c6a78'), 0.62);
       img.data.set([c[0], c[1], c[2], 255], i * 4);
