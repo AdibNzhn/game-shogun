@@ -319,10 +319,12 @@ export class App {
       case 'close': view.panel = null; view.building = null; view.villager = null; break;
       case 'building': case 'villager': this.follow(name, id); break;
       case 'back': this.back(); break;
+      case 'honour': view.peopleTab = 'ranking'; view.rankBy = a as View['rankBy']; view.shown = 40; this.open('people'); break;
       case 'speed': view.speed = id; audio.play('click'); break;
       case 'goal': view.goalOpen = !view.goalOpen; break;
       case 'buildTab': view.buildTab = a as View['buildTab']; break;
       case 'peopleTab': view.peopleTab = a as View['peopleTab']; view.shown = 40; break;
+      case 'rankBy': view.rankBy = a as View['rankBy']; view.shown = 40; break;
       case 'almanacTab': view.almanacTab = a as View['almanacTab']; break;
       case 'more': view.shown += 40; break;
 

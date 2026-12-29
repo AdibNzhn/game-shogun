@@ -64,6 +64,8 @@ describe('battle', () => {
     expect(gates).toBe(2);
     expect(b.outcome).toBe('win');
     const { state, spoils } = settleBattle(strong, { kind: 'conquest', clan: 'kagerou' }, b);
+    const led = new Set(b.squads.filter((q) => q.side === 0).map((q) => q.villagerId));
+    expect(state.villagers.map((v) => v.deeds.wins)).toEqual(state.villagers.map((v) => (led.has(v.id) ? 1 : 0)));
     expect(state.provinces.kagerou.owned).toBe(true);
     expect(spoils.finds.length).toBe(1);
   });

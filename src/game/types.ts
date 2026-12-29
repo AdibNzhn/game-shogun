@@ -301,6 +301,16 @@ export interface Walker {
   dir: 1 | -1;
 }
 
+/** What a villager has done since arriving. */
+export interface Deeds {
+  /** Village hours spent at a post or carrying. */
+  hours: number;
+  hauled: number;
+  /** Coins taken in shops they minded. */
+  sold: number;
+  wins: number;
+}
+
 export interface Villager extends Walker {
   name: string;
   look: number;
@@ -314,6 +324,7 @@ export interface Villager extends Walker {
   gear: Record<GearSlot, string | null>;
   squad: boolean;
   gifts: number;
+  deeds: Deeds;
   task: Task;
 }
 

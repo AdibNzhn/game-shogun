@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { assign, build, buyPlot, layRoad, sendExpedition, siteProblem, welcomeSettler } from '../src/game/commands';
 import { BUILDINGS, CLAN_IDS, CLANS, COMBOS, GEAR, GOALS, NEIGHBOURS, RECIPES, TECHS } from '../src/game/data';
 import { findPath } from '../src/game/pathfinding';
+import { honours, ranking } from '../src/game/rankings';
 import { deserialise, migrate, newGame, serialise } from '../src/game/state';
 import type { BuildingId, GameState, Result } from '../src/game/types';
 import { advanceVillage } from '../src/game/villageSim';
@@ -135,5 +136,32 @@ describe('saves', () => {
     expect(migrate({ version: 1 }, steps, 3)).toEqual({ version: 3, a: 1, b: 2 });
     expect(() => migrate({ version: 9 }, steps, 3)).toThrow(/newer/);
     expect(() => deserialise('hello')).toThrow(/not a Shogun Hamlet save/);
+  });
+});
+
+describe('rankings', () => {
+  it('count what each villager really does', () => {
+    let s = place(rich(newGame(9)), 'lumberCamp');
+    s = place(s, 'teaShop');
+    s.stock.polishedRice = 60;
+    const shop = s.buildings[s.buildings.length - 1];
+    s = ok(assign(s, s.villagers[0].id, shop.id));
+    s = advanceVillage(s, 120).state;
+    expect(s.villagers[0].deeds.hours).toBeGreaterThan(20);
+    expect(s.villagers.reduce((n, v) => n + v.deeds.hauled, 0)).toBeGreaterThan(0);
+    expect(s.villagers.reduce((n, v) => n + v.deeds.sold, 0)).toBe(s.totals.earned);
+    expect(deserialise(serialise(s)).villagers.map((v) => v.deeds)).toEqual(s.villagers.map((v) => v.deeds));
+  });
+  it('put the best first, share ties and leave out nothing-doers', () => {
+    const s = newGame(4);
+    [5, 9, 9, 0, 2].forEach((n, i) => { s.villagers[i].deeds.hauled = n; });
+    expect(ranking(s, 'haul').map((r) => [r.value, r.place])).toEqual([[9, 1], [9, 1], [5, 3], [2, 4]]);
+    expect(honours(s, s.villagers[1])).toContainEqual({ id: 'haul', place: 1 });
+    expect(honours(s, s.villagers[3]).some((h) => h.id === 'haul')).toBe(false);
+  });
+  it('open saves made before deeds were counted', () => {
+    const old = JSON.parse(serialise(newGame(4))) as { villagers: { deeds?: unknown }[] };
+    old.villagers.forEach((v) => { delete v.deeds; });
+    expect(deserialise(JSON.stringify(old)).villagers[0].deeds).toEqual({ hours: 0, hauled: 0, sold: 0, wins: 0 });
   });
 });

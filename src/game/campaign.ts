@@ -122,6 +122,7 @@ export function settleBattle(state: GameState, cause: BattleCause, battle: Battl
     if (!v) continue;
     const gained = Math.round((won ? 55 : 28) * (1 + level * 0.18));
     v.xp += gained;
+    if (won) v.deeds.wins++;
     v.stamina = Math.min(v.stamina, squad.alive === 0 ? 5 : 45);
     if (squad.alive === 0) spoils.lines.push(`${v.name} was carried home and needs rest.`);
   }

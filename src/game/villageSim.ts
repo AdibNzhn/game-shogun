@@ -19,6 +19,7 @@ import {
 import { layoutOf, tileAt, tileX, tileY, WORLD } from './world';
 
 export const STEP = 0.1;
+const HOURS_PER_SECOND = 24 / DAY_SECONDS;
 const MAX_TRAVELLERS = 140;
 
 /** Kept back in the store for building work before anyone may sell or use it. */
@@ -207,6 +208,7 @@ function moveVillager(sim: Sim, v: Villager, dt: number): void {
       return;
     }
     case 'work': {
+      v.deeds.hours += dt * HOURS_PER_SECOND;
       v.stamina -= (dt * 100 * tiring(v)) / 75;
       if (v.stamina < 10) return begin(sim, v, { kind: 'toHome' });
       const b = v.workId === null ? undefined : sim.byId.get(v.workId);
@@ -234,6 +236,7 @@ function moveVillager(sim: Sim, v: Villager, dt: number): void {
       break;
   }
 
+  if (task.kind === 'fetch' || task.kind === 'deliver') v.deeds.hours += dt * HOURS_PER_SECOND;
   v.stamina = Math.max(0, v.stamina - (dt * 100 * tiring(v)) / 130);
   const status = walk(sim, v, walkSpeed(v) * (sim.mods.stable ? 1.12 : 1), 'walk', dt);
   if (status === 'going') return;
@@ -253,6 +256,7 @@ function moveVillager(sim: Sim, v: Villager, dt: number): void {
   } else if (task.kind === 'deliver') {
     const to = sim.byId.get(task.to);
     add(!to || isStorage(to) ? s.stock : to.input, task.good, task.qty);
+    v.deeds.hauled += task.qty;
     gainXp(sim, v, 1.2, 'might');
     v.task = IDLE(0);
   }
@@ -618,6 +622,9 @@ function shop(sim: Sim, t: Traveller): void {
   s.coins += spent;
   b.earned += spent;
   s.totals.earned += spent;
-  if (keeper) gainXp(sim, keeper, 1.5, 'wit');
+  if (keeper) {
+    keeper.deeds.sold += spent;
+    gainXp(sim, keeper, 1.5, 'wit');
+  }
   sim.events.push({ kind: 'sale', x: b.x, y: b.y, coins: spent });
 }

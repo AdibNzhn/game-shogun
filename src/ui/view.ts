@@ -1,5 +1,6 @@
 /** What the interface is showing. Never saved. */
 import type { BuildingId, ExpeditionId, GameState, GearSlot, TechId } from '../game/types';
+import type { RankingId } from '../game/rankings';
 import type { Sprite, SpriteAtlas } from '../render/spriteAtlas';
 
 export type PanelId = 'build' | 'people' | 'trade' | 'study' | 'journeys' | 'clans' | 'almanac' | 'settings' | 'building' | 'villager';
@@ -18,7 +19,8 @@ export interface View {
   building: number | null;
   villager: number | null;
   buildTab: BuildTab;
-  peopleTab: 'all' | 'free' | 'captains' | 'gear';
+  peopleTab: 'all' | 'free' | 'captains' | 'ranking' | 'gear';
+  rankBy: RankingId;
   shown: number;
   almanacTab: AlmanacTab;
   tech: TechId | null;
@@ -36,7 +38,7 @@ export interface View {
 }
 
 export const newView = (): View => ({
-  panel: null, trail: [], tool: { kind: 'none' }, building: null, villager: null, buildTab: 'farm', peopleTab: 'all', shown: 40, almanacTab: 'guide',
+  panel: null, trail: [], tool: { kind: 'none' }, building: null, villager: null, buildTab: 'farm', peopleTab: 'all', rankBy: 'strength', shown: 40, almanacTab: 'guide',
   tech: null, clan: null, site: null, party: [], slot: null, sure: null, saveText: null, goalOpen: true, speed: 1, canSave: true,
 });
 

@@ -132,6 +132,17 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: s
 .card b { font-size: 17px; line-height: 1.15; }
 .card b .i { width: 18px; height: 18px; margin-left: 6px; vertical-align: -3px; }
 .card em, .rows em { font-style: normal; font-size: 14px; color: var(--bad); }
+.rankby { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rankby .chip { padding: 4px 6px; justify-content: center; text-align: center; font-size: 14px; line-height: 1.1; }
+.ranks { list-style: none; padding: 0; }
+.ranks .card { width: 100%; }
+.ranks .pic { width: 40px; }
+.place { flex: none; min-width: 34px; height: 34px; padding: 0 6px; display: grid; place-items: center; font-size: 17px; background: var(--paper-dim); }
+.place.p1 { background: #e0a526; }
+.place.p2 { background: #b9bec6; }
+.place.p3 { background: #c98a5a; }
+.honours { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.honours .chip { padding: 4px 10px 4px 5px; gap: 7px; }
 .pic { width: 76px; flex: none; display: grid; place-items: center; }
 .pic.big { width: 100px; }
 .pic img { max-width: 100%; height: auto; }

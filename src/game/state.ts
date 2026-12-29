@@ -34,7 +34,7 @@ export function newVillager(state: GameState, homeId: number, x: number, y: numb
     stats: { might: stat(), agility: stat(), wit: stat(), craft: stat() },
     level: 1, xp: 0, stamina: 100, traits,
     gear: { weapon: null, armor: null, mount: null, pet: null },
-    squad: false, gifts: 0, task: { kind: 'idle', wait: rand(state) * 2 },
+    squad: false, gifts: 0, deeds: { hours: 0, hauled: 0, sold: 0, wins: 0 }, task: { kind: 'idle', wait: rand(state) * 2 },
   };
 }
 
@@ -99,7 +99,7 @@ export function draftOf(state: GameState): GameState {
     stock: { ...state.stock },
     plots: state.plots.slice(),
     buildings: state.buildings.map((b) => ({ ...b, input: { ...b.input }, output: { ...b.output } })),
-    villagers: state.villagers.map((v) => ({ ...v, stats: { ...v.stats }, gear: { ...v.gear } })),
+    villagers: state.villagers.map((v) => ({ ...v, stats: { ...v.stats }, gear: { ...v.gear }, deeds: { ...v.deeds } })),
     travellers: state.travellers.map((t) => ({ ...t })),
     techs: state.techs.slice(),
     gear: { ...state.gear },
@@ -235,6 +235,8 @@ export function deserialise(text: string): GameState {
     const made = overlay(blank, v);
     const gear = isObject(v.gear) ? v.gear : {};
     const stats = isObject(v.stats) ? v.stats : {};
+    // Saves from before deeds were counted start everyone at nothing.
+    const deeds = isObject(v.deeds) ? v.deeds : {};
     const away = isObject(v.task) && v.task.kind === 'away';
     const carrying = isObject(v.task) && v.task.kind === 'deliver' ? v.task : null;
     // Goods on someone's back go to the store, since errands restart after a load.
@@ -247,6 +249,7 @@ export function deserialise(text: string): GameState {
       stats: Object.fromEntries((['might', 'agility', 'wit', 'craft'] as StatId[]).map((s) => [s, num(stats[s], 4)])) as Record<StatId, number>,
       traits: made.traits.filter((t) => t in TRAITS),
       gear: Object.fromEntries(slots.map((s) => [s, typeof gear[s] === 'string' && GEAR[gear[s]]?.slot === s ? gear[s] : null])) as Villager['gear'],
+      deeds: { hours: num(deeds.hours, 0), hauled: num(deeds.hauled, 0), sold: num(deeds.sold, 0), wins: num(deeds.wins, 0) },
       path: [],
       leg: 0,
       x: Math.min(WORLD - 1, Math.max(0, made.x)),
