@@ -18,10 +18,10 @@ import { COMPANIONS, giftText, HEROES } from '../game/heroes';
 import { advanceLesson, lessonOver, lessonStep, newLesson } from '../game/lesson';
 import { seasonOf, united } from '../game/rules';
 import { deserialise, draftOf, dropLesson, loadLocal, newGame, newGamePlus, saveLocal, serialise } from '../game/state';
-import { runSteward } from '../game/steward';
+import { employ, runSteward } from '../game/steward';
 import type { AutoJob, BattleCause, BattleEvent, BuildingId, CropId, ExpeditionId, FormationId, GameState, HeroId, GearSlot, GoodId, RecipeId, Result, TechId } from '../game/types';
 import { advanceVillage, STEP } from '../game/villageSim';
-import { layoutOf, Overlay, tileAt, tileX, tileY } from '../game/world';
+import { layoutOf, Overlay, plotOf, tileAt, tileX, tileY } from '../game/world';
 import { BattleRenderer } from '../render/battleRenderer';
 import type { SpriteAtlas } from '../render/spriteAtlas';
 import { VillageRenderer } from '../render/villageRenderer';
@@ -79,6 +79,8 @@ export class App {
   private untilSave = SAVE_EVERY;
   private untilPaint = 0;
   private untilSteward = STEWARD_EVERY;
+  /** How often the way to clear land has been explained. */
+  private clearTips = 0;
   private stroke: { from: number; line: number[] } | null = null;
   private last = 0;
   /** Set while a new clan is being named: first the choice of lessons, then the village. */
@@ -195,7 +197,7 @@ export class App {
   }
 
   private hover(x: number, y: number): void {
-    const tile = this.village.pick(x, y, layoutOf(this.state));
+    const tile = this.view.tool.kind === 'clear' ? this.clearSpot(x, y) : this.village.pick(x, y, layoutOf(this.state));
     const plot = this.village.pickPlot(x, y);
     this.seen.hoverPlot = this.view.tool.kind === 'none' && plot >= 0 && !this.state.plots[plot] ? plot : -1;
     const i = this.centred(tile);
@@ -203,6 +205,12 @@ export class App {
       this.seen.hover = i;
       if (this.view.tool.kind !== 'none') this.paintTool();
     }
+  }
+
+  /** What a tap with the Clear tool is aimed at: the tree or rock in the picture, else the ground. */
+  private clearSpot(x: number, y: number): number {
+    const thing = this.village.pickThing(x, y);
+    return thing && !thing.building ? thing.tile : this.village.pick(x, y, layoutOf(this.state));
   }
 
   /** The building under the pointer waiting to be set down, new or moved. */
@@ -233,6 +241,8 @@ export class App {
     this.hover(x, y);
     const layout = layoutOf(this.state);
     const tile = this.village.pick(x, y, layout);
+    const thing = this.village.pickThing(x, y);
+    const house = thing?.building?.id ?? (tile >= 0 && layout.occupied[tile] ? layout.occupied[tile] : null);
     if (this.carrying()) {
       // Fingers hide what they point at, so a touch only moves the outline.
       if (!touch) this.act('confirmPlace', '', '');
@@ -240,18 +250,20 @@ export class App {
       return;
     }
     if (view.tool.kind === 'move') {
-      if (tile >= 0 && layout.occupied[tile]) this.pickUp(layout.occupied[tile]);
+      if (house !== null) this.pickUp(house);
       this.paint();
       return;
     }
     if (view.tool.kind === 'clear') {
-      if (tile < 0) return;
-      if (layout.occupied[tile]) this.open('building', layout.occupied[tile]);
-      else this.run(clearTile(this.state, tile), 'build');
+      const spot = this.clearSpot(x, y);
+      if (spot < 0) return;
+      if (house !== null && (thing?.building || layout.occupied[spot])) this.open('building', house);
+      else this.run(clearTile(this.state, spot), 'build');
       this.paint();
       return;
     }
-    const plot = this.village.pickPlot(x, y);
+    // A tree or roof at the edge of your land leans over the mist behind it.
+    const plot = thing ? plotOf(tileX(thing.tile), tileY(thing.tile)) : this.village.pickPlot(x, y);
     if (plot >= 0 && !this.state.plots[plot]) {
       const why = plotProblem(this.state, plot);
       if (why) this.toast(why, 'bad');
@@ -260,9 +272,15 @@ export class App {
       return;
     }
     const near = this.villagerNear(tile);
-    if (tile >= 0 && layout.occupied[tile]) this.open('building', layout.occupied[tile]);
+    const passer = near === null ? undefined : this.state.villagers.find((v) => v.id === near);
+    const b = this.state.buildings.find((o) => o.id === house);
+    // Somebody standing in front of a building is the one meant.
+    if (b && !(passer && passer.x + passer.y + 1 > b.x + b.y + BUILDINGS[b.kind].size && !layout.occupied[tile])) this.open('building', b.id);
     else if (near !== null) this.open('villager', near);
-    else this.act('close', '', '');
+    else {
+      if (thing && !view.panel && this.clearTips++ < 3) this.toast('To remove trees and rocks, open Build and choose Clear.');
+      this.act('close', '', '');
+    }
     this.paint();
   }
 
@@ -299,7 +317,7 @@ export class App {
     if (phase === 'cancel') this.stroke = null;
     else if (phase === 'start') this.stroke = tile >= 0 ? { from: tile, line: [tile] } : null;
     else if (this.stroke && tile >= 0) this.stroke.line = box(this.stroke.from, tile);
-    this.seen.hover = tile;
+    this.seen.hover = this.stroke && this.stroke.line.length > 1 ? tile : this.clearSpot(x, y);
     if (phase === 'end' && this.stroke) {
       const { line } = this.stroke;
       this.stroke = null;
@@ -412,6 +430,7 @@ export class App {
       case 'assign': this.run(assign(s, id, b === '' ? null : Number(b))); break;
       case 'train': this.run(trainCaptain(s, id), 'clash'); break;
       case 'trainAll': this.run(trainCaptains(s), 'clash'); break;
+      case 'employ': this.run(employ(s)); break;
       case 'assignBest': this.run(assignBest(s, id)); break;
       case 'crop': this.run(setCrop(s, id, b as CropId)); break;
       case 'recipe': this.run(setRecipe(s, id, b === '' ? null : (b as RecipeId))); break;
@@ -853,10 +872,15 @@ export class App {
     this.lit = el;
   }
 
-  /** The trees and rocks inside the box being dragged. */
+  /** Tiles the Clear tool is pointed at: the box being dragged, or the one thing under the pointer. */
+  private aim(): number[] {
+    if (this.stroke && this.stroke.line.length > 1) return this.stroke.line;
+    return this.seen.hover >= 0 ? [this.seen.hover] : [];
+  }
+
+  /** The trees and rocks that would go. */
   private marked(): { tiles: number[]; bad: boolean } {
-    if (!this.stroke || this.stroke.line.length < 2) return { tiles: [], bad: false };
-    const c = clearing(this.state, this.stroke.line);
+    const c = clearing(this.state, this.aim());
     return { tiles: c.tiles, bad: c.coins > this.state.coins };
   }
 
@@ -889,9 +913,11 @@ export class App {
       const coins = i < 0 ? 0 : movePrice(s, b, x, y);
       render(el, toolBar(`Move ${esc(BUILDINGS[b.kind].name.toLowerCase())}`, why ? esc(why) : coins ? `${coins} coins to fell the trees` : 'Free', why !== null, true));
     } else {
-      const c = clearing(s, this.stroke?.line ?? []);
+      const at = this.aim();
+      const c = clearing(s, at);
+      const misty = !c.tiles.length && at.length > 0 && at.every((i) => !s.plots[plotOf(tileX(i), tileY(i))]);
       const parts = [c.trees ? many(c.trees, 'tree') : '', c.rocks ? many(c.rocks, 'rock') : ''].filter(Boolean).join(', ');
-      render(el, toolBar('Clear', parts ? `${parts}: ${c.coins} coins` : 'Tap a tree, rock or road, or drag over an area. Two fingers move the map.', c.coins > s.coins, false));
+      render(el, toolBar('Clear', misty ? 'You do not own that land yet.' : parts ? `${parts}: ${c.coins} coins` : 'Tap a tree, rock or road, or drag over an area. Two fingers move the map.', misty || c.coins > s.coins, false));
     }
   }
 

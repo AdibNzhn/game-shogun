@@ -4,6 +4,7 @@ import { forecast } from '../game/campaign';
 import { CHALLENGES } from '../game/challenges';
 import { LESSON, lessonStep } from '../game/lesson';
 import { progressOf } from '../game/dailyLife';
+import { spareHands } from '../game/steward';
 import { bedCount, dayOfSeason, mealsInStock, rankOf, seasonOf, yearOf } from '../game/rules';
 import type { GameState } from '../game/types';
 import { crest, visitorCard } from './clansPanel';
@@ -36,7 +37,7 @@ export function topBar(s: GameState, v: View): string {
 const DOCK: [PanelId, IconId, string][] = [['build', 'hammer', 'Build'], ['people', 'people', 'People'], ['trade', 'trade', 'Trade'], ['study', 'insight', 'Study'], ['journeys', 'boots', 'Trips'], ['clans', 'map', 'Clans'], ['almanac', 'book', 'Guide'], ['settings', 'gear', 'Setup']];
 
 export function dock(s: GameState, v: View, studyReady: boolean): string {
-  const free = s.villagers.filter((o) => o.workId === null).length;
+  const free = spareHands(s);
   const badge: Partial<Record<PanelId, string>> = {
     people: free ? String(free) : '',
     trade: s.caravan || s.requests.some((r) => s.stock[r.good] >= r.qty) ? '!' : '',

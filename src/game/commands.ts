@@ -136,7 +136,7 @@ export function layRoad(state: GameState, line: number[]): Result {
 export function clearTile(state: GameState, i: number): Result {
   const terrain = terrainFor(state.seed);
   const layout = layoutOf(state);
-  if (!state.plots[plotOf(tileX(i), tileY(i))]) return no('You do not own that land yet.');
+  if (!state.plots[plotOf(tileX(i), tileY(i))]) return clearArea(state, [i]);
   const b = state.buildings.find((o) => o.id === layout.occupied[i]);
   if (b) return demolish(state, b.id);
   if (isTree(terrain, state.tiles, i) || isRock(terrain, state.tiles, i)) return clearArea(state, [i]);
@@ -175,7 +175,7 @@ export function clearing(state: GameState, area: readonly number[]): Clearing {
 
 export function clearArea(state: GameState, area: readonly number[]): Result {
   const c = clearing(state, area);
-  if (!c.tiles.length) return no('There are no trees or rocks of yours there.');
+  if (!c.tiles.length) return no(area.some((i) => !state.plots[plotOf(tileX(i), tileY(i))]) ? 'You do not own that land yet. Put the tool away and tap the misty land to buy it.' : 'There are no trees or rocks there.');
   if (state.coins < c.coins) return no(`Clearing that costs ${c.coins} coins.`);
   const s = draftOf(state);
   s.coins -= c.coins;

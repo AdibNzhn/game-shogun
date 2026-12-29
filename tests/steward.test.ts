@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { trainCaptain, trainCaptains } from '../src/game/commands';
 import { BUILDINGS } from '../src/game/data';
 import { deserialise, newGame, serialise } from '../src/game/state';
-import { AUTO_JOB_IDS, runSteward } from '../src/game/steward';
+import { AUTO_JOB_IDS, employ, openPosts, runSteward, spareHands } from '../src/game/steward';
 import type { AutoJob, GameState } from '../src/game/types';
 import { advanceVillage } from '../src/game/villageSim';
 
@@ -100,5 +100,22 @@ describe('the steward', () => {
     const old = JSON.parse(serialise(s)) as Partial<GameState>;
     delete old.auto;
     expect(deserialise(JSON.stringify(old)).auto).toEqual(newGame(3).auto);
+  });
+});
+
+describe('giving everyone work', () => {
+  it('fills open posts, keeps the porters, and says why when it cannot', () => {
+    const s = { ...newGame(6), coins: 1e6, stock: { ...newGame(6).stock, wood: 500, planks: 500 } };
+    expect(spareHands(s)).toBe(4);
+    const none = employ(s);
+    expect(!none.ok && none.why).toContain('Every post is taken');
+    s.buildings.push({ ...s.buildings[1], id: 900, kind: 'paddy', x: 34, y: 44, crop: 'rice' }, { ...s.buildings[1], id: 901, kind: 'dojo', x: 34, y: 47 });
+    const posts = openPosts(s);
+    expect(posts).toBe(BUILDINGS.paddy.workers);
+    const r = employ(s);
+    if (!r.ok) throw new Error(r.why);
+    expect(r.state.villagers.filter((v) => v.workId === 900).length).toBe(Math.min(4, posts));
+    expect(r.state.villagers.some((v) => v.workId === 901)).toBe(false);
+    expect(spareHands(r.state)).toBe(4 - Math.min(4, posts));
   });
 });

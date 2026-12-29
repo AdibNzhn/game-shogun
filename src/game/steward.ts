@@ -59,7 +59,8 @@ const lower = (text: string): string => text.toLowerCase();
 const atHome = (v: Villager): boolean => v.task.kind !== 'away';
 const eats = (s: GameState): number => s.villagers.reduce((n, v) => n + appetite(v), 0);
 const daysOfFood = (s: GameState): number => mealsInStock(s) / Math.max(1, eats(s));
-const portersWanted = (s: GameState): number => Math.max(1, Math.round(s.villagers.length * 0.25));
+/** About one in four keeps the goods moving. */
+export const portersWanted = (s: GameState): number => Math.max(1, Math.round(s.villagers.length * 0.25));
 
 const JOBS: Record<AutoJob, (d: Desk) => void> = {
   raids(d) {
@@ -129,6 +130,32 @@ const JOBS: Record<AutoJob, (d: Desk) => void> = {
 const PRIORITY: Partial<Record<BuildingId, number>> = {
   paddy: 0, lumberCamp: 1, teaShop: 2, mill: 3, inn: 3, field: 4, studyHall: 4, sawmill: 4, brewery: 5, market: 6, smithy: 6, mine: 6, armory: 7, shrine: 8, stable: 9,
 };
+
+/** People without a post beyond the porters a village needs. */
+export const spareHands = (s: GameState): number => Math.max(0, s.villagers.filter((v) => v.workId === null && atHome(v)).length - portersWanted(s));
+
+/** Posts nobody has taken. The dojo is left out: captains are sent there separately. */
+export function openPosts(s: GameState): number {
+  const crew = new Map<number, number>();
+  for (const v of s.villagers) if (v.workId !== null) crew.set(v.workId, (crew.get(v.workId) ?? 0) + 1);
+  return s.buildings.reduce((n, b) => n + (b.kind === 'dojo' ? 0 : Math.max(0, BUILDINGS[b.kind].workers - (crew.get(b.id) ?? 0))), 0);
+}
+
+/** Give every spare villager a post, the most useful posts first. */
+export function employ(state: GameState): Result {
+  const before = spareHands(state);
+  if (!before) return { ok: false, why: 'Nobody is idle. The rest are porters, who carry goods.' };
+  if (!openPosts(state)) return { ok: false, why: 'Every post is taken. Build more farms, workshops or shops.' };
+  const d = new Desk(state);
+  for (let left = before; left > 0;) {
+    fillPosts(d);
+    const now = spareHands(d.s);
+    if (now === left) break;
+    left = now;
+  }
+  const n = before - spareHands(d.s);
+  return { ok: true, state: d.s, text: `${n} ${n === 1 ? 'person' : 'people'} went to work.` };
+}
 
 function fillPosts(d: Desk): void {
   const crew = new Map<number, number>();

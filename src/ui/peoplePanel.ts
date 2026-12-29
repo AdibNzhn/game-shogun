@@ -4,6 +4,7 @@ import { BUILDINGS, GEAR, GEAR_IDS, GOOD_IDS, SKILLS, TRAITS, UNITS } from '../g
 import { giftText, giftTier, HEROES, TIER_LEVELS } from '../game/heroes';
 import { beatenBy } from '../game/scouting';
 import { bedCount } from '../game/rules';
+import { openPosts, portersWanted, spareHands } from '../game/steward';
 import { honours, ranking, RANKING_IDS, RANKINGS } from '../game/rankings';
 import type { GameState, GearDef, GearSlot, StatId, Villager } from '../game/types';
 import { carryLimit, GEAR_SLOTS, heroSpecOf, squadPower, unitClassOf, xpToNext } from '../game/villagers';
@@ -15,7 +16,7 @@ import { picture } from './view';
 import type { Page } from './view';
 
 const SLOT_NAMES: Record<GearSlot, string> = { weapon: 'Weapon', armor: 'Armour', mount: 'Mount', pet: 'Companion' };
-const TABS = [['all', 'Everyone'], ['free', 'Free'], ['captains', 'Captains'], ['ranking', 'Ranking'], ['gear', 'Gear']] as const;
+const TABS = [['all', 'Everyone'], ['free', 'Porters'], ['captains', 'Captains'], ['ranking', 'Ranking'], ['gear', 'Gear']] as const;
 
 export const face = ({ art }: Page, v: Villager, scale = 1): string => {
   const look = villagerLook(v, 'stand');
@@ -31,7 +32,7 @@ export function doing(s: GameState, v: Villager): string {
     case 'toHome': return 'Going home to rest';
     case 'fetch': return `Fetching ${good(v.task.good)}`;
     case 'deliver': return `Carrying ${v.task.qty}${good(v.task.good)}`;
-    default: return post ? `${v.task.kind === 'work' ? 'At' : 'Walking to'} the ${esc(BUILDINGS[post.kind].name.toLowerCase())}` : 'Free: carries goods';
+    default: return post ? `${v.task.kind === 'work' ? 'At' : 'Walking to'} the ${esc(BUILDINGS[post.kind].name.toLowerCase())}` : v.task.kind === 'idle' ? 'Porter, waiting for a load' : 'Porter';
   }
 }
 
@@ -61,14 +62,18 @@ export function peoplePanel(p: Page): string {
     <p>${many(s.villagers.length, 'villager')} in ${many(beds, 'bed')}. ${captains} of ${maxSquads(s)} squads mustered, strength ${armyPower(musterable(s))}.</p>
     ${button('settle', `${icon('people')}Welcome a settler<span class="costs">${price(s, { coins: settlerCost(s), goods: {} })}</span>`, { cls: 'btn main', off: s.villagers.length >= beds ? 'Every bed is taken. Build a farmhouse.' : null })}
     ${when(s.villagers.length >= beds, () => '<p class="hint">Every bed is taken. Build a farmhouse to make room.</p>')}`;
+  const spare = spareHands(s), posts = openPosts(s);
+  const idle = v.peopleTab !== 'all' && v.peopleTab !== 'free' ? '' : `${spare && posts ? button('employ', `${icon('hammer')}Give ${many(spare, 'spare villager')} work`) : ''}
+    <p class="hint">${many(s.villagers.filter((o) => o.workId === null).length, 'porter')}: people without a post, who carry goods between buildings. About ${portersWanted(s)} are enough here.${spare && !posts ? ' <b>There are more than you need, but every post is taken. Build more farms, workshops or shops.</b>' : ''}</p>`;
   return `${about}
     ${tabs('peopleTab', TABS, v.peopleTab)}
+    ${idle}
     ${v.peopleTab === 'gear' ? gearStore(p) : v.peopleTab === 'ranking' ? rankingList(p) : `${when(v.peopleTab === 'captains' && captains, () => {
         const all = trainCaptains(s);
         return button('trainAll', `${icon('renown')}Send captains to the dojo`, { off: all.ok ? null : all.why });
       })}
       <div class="cards">${each(list.slice(0, v.shown), (o) => button('villager', `<span class="pic">${face(p, o, 1.5)}</span><span class="txt"><b>${esc(o.name)}${o.hero ? '<i class="star" title="Hero">★</i>' : ''}${o.squad ? icon('renown', 'Captain') : ''}</b><small>Level ${o.level}. ${doing(s, o)}</small>${meter(o.stamina / 100, o.stamina < 25 ? 'red' : 'green', `Stamina ${Math.round(o.stamina)}`)}</span>`, { a: o.id, cls: `card${o.squad ? ' cap' : ''}` }))}</div>
-      ${when(!list.length, () => `<p class="hint">${v.peopleTab === 'free' ? 'Everyone has a post. Free villagers carry goods between buildings, so keep a few.' : 'No captains yet. Open a villager and give them a squad.'}</p>`)}
+      ${when(!list.length, () => `<p class="hint">${v.peopleTab === 'free' ? 'Everyone has a post. Porters carry goods between buildings, so release a few.' : 'No captains yet. Open a villager and give them a squad.'}</p>`)}
       ${when(list.length > v.shown, () => button('more', `Show more (${list.length - v.shown} left)`))}`}`;
 }
 

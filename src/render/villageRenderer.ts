@@ -54,6 +54,8 @@ interface Static {
   y: number;
   sprite: Sprite;
   building: Building | null;
+  /** Where it stands: a building's top corner. */
+  tile: number;
   dim: boolean;
 }
 
@@ -97,6 +99,7 @@ export class VillageRenderer {
   private readonly chunks = new Map<number, { canvas: HTMLCanvasElement; stamp: string }>();
   private stamps: { tiles: Uint8Array; plots: string; season: SeasonId; list: string[] } | null = null;
   private statics: Static[] = [];
+  private readonly masks = new WeakMap<HTMLCanvasElement, Uint8ClampedArray>();
   /** Buildings by id, for finding a worker's bench. */
   private sites = new Map<number, Building>();
   private staticsFor: { layout: Layout; season: SeasonId; art: number; stages: string } | null = null;
@@ -188,6 +191,27 @@ export class VillageRenderer {
       if (inWorld(x, y) && layout.terrain.height[tileAt(x, y)] === h) return tileAt(x, y);
     }
     return -1;
+  }
+
+  /** The building, tree or rock whose picture is under a point. They stand taller than the tile they are on. */
+  pickThing(sx: number, sy: number): { tile: number; building: Building | null } | null {
+    const [px, py] = this.toWorldPx(sx, sy);
+    for (let k = this.statics.length - 1; k >= 0; k--) {
+      const o = this.statics[k];
+      const x = Math.floor(px - o.x + o.sprite.ax), y = Math.floor(py - o.y + o.sprite.ay);
+      if (x >= 0 && y >= 0 && x < o.sprite.image.width && y < o.sprite.image.height && this.solid(o.sprite.image, x, y)) return { tile: o.tile, building: o.building };
+    }
+    return null;
+  }
+
+  /** False for the empty parts of a picture and its soft shadow. */
+  private solid(image: HTMLCanvasElement, x: number, y: number): boolean {
+    let data = this.masks.get(image);
+    if (!data) {
+      data = (image.getContext('2d') as CanvasRenderingContext2D).getImageData(0, 0, image.width, image.height).data;
+      this.masks.set(image, data);
+    }
+    return data[(y * image.width + x) * 4 + 3] > 150;
   }
 
   /** Plot under a point, whatever the ground height; -1 off the map. */
@@ -329,12 +353,12 @@ export class VillageRenderer {
         : grove > 0.72 ? this.atlas.tree('bamboo', season, variant)
           : roll < 0.55 ? this.atlas.tree('cedar', season, variant) : this.atlas.tree('maple', season, variant);
       const [px, py] = project(x + 0.5, y + 0.5);
-      list.push({ depth: x + y + 1, x: Math.round(px + (roll - 0.5) * 10), y: Math.round(py + 3 + (variant - 1) * 3 - terrain.height[i] * LIFT), sprite, building: null, dim: !s.plots[plotOf(x, y)] });
+      list.push({ depth: x + y + 1, x: Math.round(px + (roll - 0.5) * 10), y: Math.round(py + 3 + (variant - 1) * 3 - terrain.height[i] * LIFT), sprite, building: null, tile: i, dim: !s.plots[plotOf(x, y)] });
     }
     for (const b of s.buildings) {
       const sprite = this.spriteFor(b, season);
       const [px, py] = this.footOf(b, sprite);
-      list.push({ depth: b.x + b.y + sizeOf(b.kind), x: px, y: py - terrain.height[tileAt(b.x, b.y)] * LIFT, sprite, building: b, dim: false });
+      list.push({ depth: b.x + b.y + sizeOf(b.kind), x: px, y: py - terrain.height[tileAt(b.x, b.y)] * LIFT, sprite, building: b, tile: tileAt(b.x, b.y), dim: false });
     }
     this.statics = list.sort((a, b) => a.depth - b.depth || a.y - b.y);
   }
