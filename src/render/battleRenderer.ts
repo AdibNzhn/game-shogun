@@ -1,33 +1,46 @@
 /**
  * Side-view battle picture: a painted backdrop, then everyone on the field sorted by depth.
  *
- * Field positions run 0..768 across and 0..200 deep. Depth is drawn obliquely, so a wall
+ * Field positions run 0..1500 across and 0..320 deep. Depth is drawn obliquely, so a wall
  * that runs from the back of the field to the front shows its face.
  */
-import { FIELD_D, FIELD_W, GATE_HALF, GATE_Y } from '../game/battleSim';
-import { SKILLS } from '../game/data';
-import { hash2 } from '../game/rng';
+import { captainOf, DEPLOY_X, FIELD_D, FIELD_W, GATE_HALF, GATE_Y } from '../game/battleSim';
+import { BEASTS, SKILLS, UNITS } from '../game/data';
+import { hash2, noise2 } from '../game/rng';
 import type { Battle, BattleEvent, BattleUnit, SeasonId } from '../game/types';
 import { grain, hex, mix, Pixels, shade } from './pixels';
 import type { RGB } from './pixels';
 import type { Sprite, SpriteAtlas } from './spriteAtlas';
 
 const SHEAR = 0.4;
-const SPAN = FIELD_W + 100;
+const SPAN = FIELD_W + 150;
 const HORIZON = 150;
 const WALL_H = 54;
 const SLICE = 16;
+/** Head room above the far edge of the field. */
+const SKYLINE = 95;
+const GROUND_H = FIELD_D + 300;
 
 interface Spark { x: number; y: number; born: number; kind: 'clash' | 'gate' | 'star' }
 interface Banner { text: string; colour: string; born: number; big: boolean }
 
-const sheer = (x: number, y: number): number => x + 50 + (GATE_Y - y) * SHEAR;
+/** What the player has chosen or is dragging. */
+export interface Marks {
+  squad: number;
+  to: { x: number; y: number } | null;
+  foe: number;
+}
+
+const sheer = (x: number, y: number): number => x + 75 + (GATE_Y - y) * SHEAR;
 
 const GRASS: Record<SeasonId, RGB> = { spring: hex('#86b04e'), summer: hex('#6f9c42'), autumn: hex('#a8924a'), winter: hex('#e3ebf0') };
 const SKY: Record<string, [RGB, RGB]> = {
   clear: [hex('#5f9fcf'), hex('#f3dfb9')], rain: [hex('#5d6d7d'), hex('#a9b4b5')], fog: [hex('#a7b3b5'), hex('#d5dad3')],
   snow: [hex('#8ba0b4'), hex('#dfe7ec')], wind: [hex('#6a9cc0'), hex('#ecd3a4')],
 };
+
+/** The leader of a pack stands over the rest. */
+const sizeOf = (u: BattleUnit): number => (u.beast && u.hero ? 1.6 : 1);
 
 export class BattleRenderer {
   private readonly ctx: CanvasRenderingContext2D;
@@ -40,7 +53,13 @@ export class BattleRenderer {
   private banners: Banner[] = [];
   private before = new Float32Array(0);
   private blend = 1;
-  private camera = 0;
+  private camera = -1;
+  /** How far the field is slid down to show what lies behind it. */
+  private rise = 0;
+  private zoom = 1;
+  /** True once the player has moved the view themselves. */
+  private free = false;
+  private view = { scale: 1, cam: 0, ground: 0, ratio: 1, slack: 0, vw: SPAN };
   private shake = 0;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -50,7 +69,7 @@ export class BattleRenderer {
 
   /** Remember where everyone stands, so frames between steps can be drawn smoothly. */
   capture(b: Battle): void {
-    if (this.before.length < b.units.length * 2) this.before = new Float32Array(b.units.length * 2 + 64).fill(-999);
+    if (this.before.length < b.units.length * 2) this.before = new Float32Array(b.units.length * 2 + 256).fill(-999);
     for (const u of b.units) {
       this.before[u.id * 2] = u.x;
       this.before[u.id * 2 + 1] = u.y;
@@ -59,7 +78,7 @@ export class BattleRenderer {
 
   private eased(u: BattleUnit): { x: number; y: number } {
     const x = this.before[u.id * 2], y = this.before[u.id * 2 + 1];
-    if (x === undefined || Math.abs(x - u.x) + Math.abs(y - u.y) > 24) return u;
+    if (x === undefined || Math.abs(x - u.x) + Math.abs(y - u.y) > 40) return u;
     return { x: x + (u.x - x) * this.blend, y: y + (u.y - y) * this.blend };
   }
 
@@ -69,8 +88,62 @@ export class BattleRenderer {
     this.died.clear();
     this.sparks = [];
     this.banners = [];
-    this.camera = 0;
+    this.camera = -1;
+    this.rise = 0;
+    this.zoom = 1;
+    this.free = false;
     this.shake = 0;
+  }
+
+  // -------------------------------------------------------------- the view
+
+  get wandering(): boolean {
+    return this.free;
+  }
+
+  follow(): void {
+    this.free = false;
+    this.zoom = 1;
+  }
+
+  /** Slide the view by a drag in CSS pixels. */
+  pan(dx: number, dy: number): void {
+    const k = this.view.ratio / this.view.scale;
+    this.free = true;
+    this.camera = Math.max(0, Math.min(SPAN - this.view.vw, this.camera - dx * k));
+    this.rise = Math.max(0, Math.min(this.view.slack, this.rise + dy * k));
+  }
+
+  zoomAt(factor: number, x: number, y: number): void {
+    const before = this.toField(x, y);
+    const old = this.zoom;
+    this.zoom = Math.max(0.55, Math.min(2.4, this.zoom * factor));
+    if (this.zoom === old) return;
+    this.free = true;
+    const scale = this.view.scale * (this.zoom / old);
+    // Keep the spot under the pointer where it is, near enough; draw() clamps the rest.
+    this.camera = Math.max(0, sheer(before.x, before.y) - (x * this.view.ratio) / scale);
+  }
+
+  /** Field position under a point in CSS pixels. */
+  toField(x: number, y: number): { x: number; y: number } {
+    const { ratio, scale, cam, ground } = this.view;
+    const fy = (y * ratio) / scale - ground;
+    return { x: (x * ratio) / scale + cam - 75 - (GATE_Y - fy) * SHEAR, y: fy };
+  }
+
+  /** The squad standing nearest a point in CSS pixels, if any is close. */
+  squadAt(b: Battle, x: number, y: number, touch: boolean): number {
+    const p = this.toField(x, y);
+    // Soldiers are picked by their bodies, which stand above their feet.
+    const slack = (touch ? 34 : 20) * Math.max(1, this.view.ratio / this.view.scale);
+    let best = -1, least = slack;
+    for (const u of b.units) {
+      if (u.state !== 'march' && u.state !== 'fight') continue;
+      const d = Math.hypot(u.x - p.x, u.y - 18 - p.y) * (u.hero ? 0.6 : 1);
+      if (d < least) { least = d; best = u.squad; }
+    }
+    return best;
   }
 
   note(b: Battle, events: BattleEvent[], now: number): void {
@@ -105,8 +178,8 @@ export class BattleRenderer {
       sky.set(x, y, mix(SKY[weather][0], haze, Math.floor(t * 9) / 9));
     }
     if (weather === 'clear' || weather === 'wind') {
-      sky.blob(700, 42, 17, 17, [hex('#fff3cf'), hex('#ffe3a0'), hex('#ffd67e')]);
-      for (const [cx, cy, r] of [[120, 30, 34], [330, 52, 26], [540, 24, 40]] as const) for (let i = 0; i < 4; i++) sky.blob(cx + (i - 1.5) * r * 0.6, cy + (i % 2) * 3, r * 0.5, 7, [[255, 253, 244], [250, 240, 222], [238, 222, 200]]);
+      sky.blob(640, 42, 17, 17, [hex('#fff3cf'), hex('#ffe3a0'), hex('#ffd67e')]);
+      for (const [cx, cy, r] of [[120, 30, 34], [330, 52, 26], [540, 24, 40], [860, 34, 30], [1120, 50, 28], [1390, 26, 38]] as const) for (let i = 0; i < 4; i++) sky.blob(cx + (i - 1.5) * r * 0.6, cy + (i % 2) * 3, r * 0.5, 7, [[255, 253, 244], [250, 240, 222], [238, 222, 200]]);
     }
     const ridge = (base: number, height: number, seed: number, step: number, c: RGB, peaks: boolean): void => {
       for (let x = 0; x < sky.w; x++) {
@@ -132,19 +205,19 @@ export class BattleRenderer {
       ridge(HORIZON - 8, terrain === 'mountain' ? 104 : 72, 3, terrain === 'mountain' ? 58 : 74, far, terrain !== 'marsh');
       ridge(HORIZON, 48, 7, 90, mix(grass, hex('#4c6f6a'), 0.55), false);
     }
-    if (b.setup.walls > 0) this.paintKeep(sky, 560, HORIZON - 26, b.setup.walls);
+    if (b.setup.walls > 0) this.paintKeep(sky, 960, HORIZON - 26, b.setup.walls);
     this.sky = sky.toCanvas();
     const c = this.sky.getContext('2d') as CanvasRenderingContext2D;
     const kinds = terrain === 'forest' ? ['cedar', 'cedar', 'bamboo'] as const : terrain === 'mountain' ? ['cedar', 'pine'] as const : terrain === 'marsh' ? ['bamboo', 'maple'] as const : ['maple', 'cedar', 'sakura'] as const;
-    const trees = terrain === 'forest' ? 60 : terrain === 'coast' ? 10 : 24;
+    const trees = terrain === 'forest' ? 110 : terrain === 'coast' ? 20 : 46;
     for (let i = 0; i < trees; i++) {
       const tree = this.atlas.tree(kinds[i % kinds.length], season, i % 3);
       const x = Math.round(hash2(i, 5, 2) * sky.w);
-      if (b.setup.walls > 0 && x > 470 && x < 690) continue;
+      if (b.setup.walls > 0 && x > 870 && x < 1090) continue;
       c.drawImage(tree.image, x - tree.ax, HORIZON + 8 + Math.round(hash2(i, 6, 2) * 10) - tree.ay);
     }
 
-    const field = new Pixels(SPAN + 80, 460);
+    const field = new Pixels(SPAN + 80, GROUND_H);
     for (let y = 0; y < field.h; y++) for (let x = 0; x < field.w; x++) {
       const deep = Math.min(1, y / FIELD_D);
       const g = grain(x, y);
@@ -153,9 +226,7 @@ export class BattleRenderer {
       const track = Math.abs(y - GATE_Y - Math.sin(x / 90) * 6);
       if (track < 24 + g * 9) col = shade(mix(hex('#c49a63'), grass, weather === 'snow' ? 0.6 : 0.2), 0.9 + g * 0.12);
       if (terrain === 'marsh') {
-        const pool = hash2(Math.floor(x / 60), Math.floor(y / 26), 21) > 0.72;
-        const ex = (x % 60) / 30 - 1, ey = (y % 26) / 13 - 1;
-        if (pool && track > 36 && ex * ex + ey * ey < 0.8) col = g > 0.9 ? hex('#b5d3d6') : hex('#5f8f97');
+        if (track > 36 && noise2(x / 46, y / 15, 21) > 0.76) col = g > 0.9 ? hex('#b5d3d6') : hex('#5f8f97');
       }
       if (y < 8) col = mix(col, haze, (8 - y) / 22);
       field.set(x, y, col);
@@ -218,7 +289,7 @@ export class BattleRenderer {
   // -------------------------------------------------------------- the frame
 
   /** `clearBelow` is the height in CSS pixels covered by the order panel. */
-  draw(b: Battle, season: SeasonId, now: number, dt: number, blend: number, clearBelow: number, clearAbove: number): void {
+  draw(b: Battle, season: SeasonId, now: number, dt: number, blend: number, clearBelow: number, clearAbove: number, marks: Marks): void {
     this.blend = blend;
     const { canvas, ctx } = this;
     const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -229,19 +300,26 @@ export class BattleRenderer {
     }
     this.paintBackdrop(b, season);
     const room = Math.max(ratio * 200, ch - (clearBelow + clearAbove) * ratio);
-    const scale = Math.max(Math.min(room / (FIELD_D + 95), cw / 400), cw / SPAN);
+    const fit = Math.min(room / (FIELD_D + SKYLINE), cw / 420);
+    const scale = Math.max(fit * this.zoom, cw / SPAN);
     const vw = cw / scale, vh = ch / scale;
+    // How much of the field is hidden behind the top bar when its near edge rests on the orders.
+    const slack = Math.max(0, FIELD_D + SKYLINE - room / scale);
+    const aim = this.aim(b, vw, room / scale);
+    if (!this.free) {
+      const ease = this.camera < 0 ? 1 : Math.min(1, dt * (b.lead >= 0 ? 4 : 1.6));
+      this.camera += (aim.x - this.camera) * ease;
+      this.rise += (aim.y - this.rise) * ease;
+    }
+    this.camera = Math.max(0, Math.min(SPAN - vw, this.camera));
+    this.rise = Math.max(0, Math.min(slack, this.rise));
     // Field depth 0 sits here; the strip below it ends above the order panel.
-    const ground = Math.round(vh - (clearBelow * ratio) / scale - FIELD_D - 14);
-
-    // Follow the middle of the fighting when the field is wider than the screen.
-    let sum = 0, n = 0;
-    for (const u of b.units) if (u.state === 'fight' || u.state === 'march') { sum += sheer(u.x, u.y) * (u.side === 0 ? 1.4 : 1); n += u.side === 0 ? 1.4 : 1; }
-    const aim = Math.max(0, Math.min(SPAN - vw, (n ? sum / n : SPAN / 2) - vw / 2));
-    this.camera = this.camera === 0 ? aim : this.camera + (aim - this.camera) * Math.min(1, dt * 1.6);
+    const ground = Math.round(vh - (clearBelow * ratio) / scale - FIELD_D - 14 + this.rise);
     this.shake = Math.max(0, this.shake - dt * 14);
     const jolt = this.calm.matches ? 0 : Math.sin(now / 18) * this.shake;
     const cam = Math.round((this.camera + jolt) * scale) / scale;
+
+    this.view = { scale, cam, ground, ratio, slack, vw };
 
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.imageSmoothingEnabled = false;
@@ -251,26 +329,133 @@ export class BattleRenderer {
     ctx.fillRect(0, 0, vw + 1, vh + 1);
     ctx.drawImage(this.sky as HTMLCanvasElement, -Math.round(cam * 0.5) - 10, ground - HORIZON - 8);
     ctx.fillStyle = `rgb(${shade(b.setup.weather === 'snow' ? GRASS.winter : GRASS[season], 0.97).map(Math.round).join(',')})`;
-    ctx.fillRect(0, ground + 440, vw + 1, vh);
-    ctx.drawImage(this.field as HTMLCanvasElement, -Math.round(cam) - 40, ground - 10, SPAN + 80, 460);
+    ctx.fillRect(0, ground + GROUND_H - 20, vw + 1, vh);
+    ctx.drawImage(this.field as HTMLCanvasElement, -Math.round(cam) - 40, ground - 10);
     ctx.translate(-cam, ground);
 
+    if (b.phase === 'deploy') this.drawZone(now);
+    this.drawOrders(b, now, marks);
     this.drawFallen(b, now);
     this.drawStanding(b, now);
     this.drawShots(b);
     this.drawSmoke(b);
     this.drawSparks(now);
+    this.drawLabels(b, marks);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.drawWeather(b, now, cw, ch, ratio);
     this.drawBanners(now, cw, ratio, clearAbove);
   }
 
-  private put(sprite: Sprite, x: number, y: number, face: number, tilt = 0): void {
+  /** Where the view would like to be: on the captain in hand, your own lines, or the thick of the fighting. */
+  private aim(b: Battle, vw: number, tall: number): { x: number; y: number } {
+    let x = 0, y = 0, n = 0;
+    const led = b.lead >= 0 ? b.units.find((u) => u.squad === b.lead && u.hero) : undefined;
+    if (led) { x = sheer(led.x, led.y) + led.face * 60; y = led.y; n = 1; }
+    else if (b.phase === 'deploy') { x = Math.max(vw / 2, sheer(DEPLOY_X, GATE_Y) + 60 - vw / 2); y = GATE_Y; n = 1; }
+    else for (const u of b.units) if (u.state === 'fight' || u.state === 'march') {
+      const w = (u.side === 0 ? 1.4 : 1) * (u.state === 'fight' ? 3 : 1);
+      x += sheer(u.x, u.y) * w;
+      y += u.y * w;
+      n += w;
+    }
+    if (!n) return { x: Math.max(0, this.camera), y: this.rise };
+    // Slid down by `rise`, the middle of the room shows depth FIELD_D + 14 - tall / 2 - rise.
+    return { x: Math.max(0, Math.min(SPAN - vw, x / n - vw / 2)), y: Math.max(0, FIELD_D + 14 - tall / 2 - y / n) };
+  }
+
+  private drawZone(now: number): void {
+    const { ctx } = this;
+    ctx.fillStyle = 'rgba(90,150,235,.16)';
+    ctx.beginPath();
+    ctx.moveTo(sheer(0, 0), 0);
+    ctx.lineTo(sheer(DEPLOY_X, 0), 0);
+    ctx.lineTo(sheer(DEPLOY_X, FIELD_D), FIELD_D);
+    ctx.lineTo(sheer(0, FIELD_D), FIELD_D);
+    ctx.fill();
+    ctx.strokeStyle = '#dbe8ff';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 9]);
+    ctx.lineDashOffset = this.calm.matches ? 0 : -now / 60;
+    ctx.beginPath();
+    ctx.moveTo(sheer(DEPLOY_X, 0), 0);
+    ctx.lineTo(sheer(DEPLOY_X, FIELD_D), FIELD_D);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  private ring(x: number, y: number, r: number, colour: string): void {
+    const { ctx } = this;
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(sheer(x, y), y, r, r * 0.42, 0, 0, 7);
+    ctx.stroke();
+  }
+
+  /** What has been ordered: rings under chosen captains, lines to where they are going. */
+  private drawOrders(b: Battle, now: number, marks: Marks): void {
+    const { ctx } = this;
+    const beat = this.calm.matches ? 0 : Math.sin(now / 220) * 2;
+    const arrow = (x0: number, y0: number, x1: number, y1: number, colour: string): void => {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(sheer(x0, y0), y0);
+      ctx.lineTo(sheer(x1, y1), y1);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      this.ring(x1, y1, 16 + beat, colour);
+    };
+    for (const s of b.squads) {
+      if (s.side !== 0 || s.alive <= 0 || s.routed) continue;
+      const at = captainOf(b, s.id);
+      if (!at) continue;
+      const chosen = s.id === marks.squad;
+      if (chosen || s.id === b.lead) this.ring(at.x, at.y, 24 + beat, s.id === b.lead ? '#ffcf4a' : '#ffffff');
+      if (s.order.kind === 'move') arrow(at.x, at.y, s.postX, s.postY, chosen ? '#ffffff' : 'rgba(255,255,255,.55)');
+      else if (s.order.kind === 'attack') {
+        const foe = captainOf(b, s.order.squad);
+        if (foe) arrow(at.x, at.y, foe.x, foe.y, chosen ? '#ff6b4a' : 'rgba(255,107,74,.6)');
+      }
+      if (chosen && marks.to) arrow(at.x, at.y, marks.to.x, marks.to.y, marks.foe >= 0 ? '#ff6b4a' : '#8fd6ff');
+    }
+  }
+
+  /** Name plates: everyone while the armies are being placed, afterwards only your captains. */
+  private drawLabels(b: Battle, marks: Marks): void {
+    const { ctx } = this;
+    const { scale, ratio } = this.view;
+    const size = (13 * ratio) / scale;
+    ctx.font = `600 ${size}px 'Pixelify Sans', 'DotGothic16', sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const s of b.squads) {
+      if (s.alive <= 0 || s.routed) continue;
+      const placing = b.phase === 'deploy';
+      if (!placing && s.side === 1 && s.id !== marks.foe) continue;
+      const at = captainOf(b, s.id);
+      if (!at) continue;
+      const text = s.side === 0 ? s.name : `${at.beast ? BEASTS[at.beast].name : UNITS[s.cls].name} ×${s.alive}`;
+      const p = this.eased(at);
+      const x = sheer(p.x, p.y), y = p.y - (s.boss ? 118 : at.cls === 'cavalry' ? 82 : 66) - (at.onWall ? WALL_H : 0);
+      const half = ctx.measureText(text).width / 2 + size * 0.45;
+      ctx.fillStyle = s.id === marks.squad ? '#fff6e0' : 'rgba(31,24,38,.82)';
+      ctx.fillRect(x - half, y - size * 0.7, half * 2, size * 1.4);
+      ctx.fillStyle = b.setup.colours[s.side];
+      ctx.fillRect(x - half, y + size * 0.7, half * 2, Math.max(1, size * 0.16));
+      ctx.fillStyle = s.id === marks.squad ? '#2b2125' : '#fff6e0';
+      ctx.fillText(text, x, y);
+    }
+    ctx.textAlign = 'start';
+  }
+
+  private put(sprite: Sprite, x: number, y: number, face: number, tilt = 0, size = 1): void {
     const { ctx } = this;
     ctx.save();
     ctx.translate(Math.round(x), Math.round(y));
-    if (face < 0) ctx.scale(-1, 1);
+    if (face < 0 || size !== 1) ctx.scale(face < 0 ? -size : size, size);
     if (tilt) ctx.rotate(tilt);
     ctx.drawImage(sprite.image, -sprite.ax, -sprite.ay);
     ctx.restore();
@@ -278,6 +463,7 @@ export class BattleRenderer {
 
   private spriteOf(b: Battle, u: BattleUnit, step: number): Sprite {
     const colour = b.setup.colours[u.side];
+    if (u.beast) return this.atlas.beast(u.beast, step);
     // Generals are drawn from the full-size portraits, twice as tall as their men.
     return u.hero && b.squads[u.squad].boss ? this.atlas.portrait(u.cls, colour) : this.atlas.unit(u.cls, colour, step);
   }
@@ -291,7 +477,7 @@ export class BattleRenderer {
       const t = (now - (since ?? now)) / 1000;
       if (t > 5) continue;
       ctx.globalAlpha = t > 3.5 ? (5 - t) / 1.5 : 1;
-      this.put(this.spriteOf(b, u, 0), sheer(u.x, u.y), u.y, u.face, -Math.min(1, t * 4) * 1.45);
+      this.put(this.spriteOf(b, u, 0), sheer(u.x, u.y), u.y, u.face, -Math.min(1, t * 4) * 1.45, sizeOf(u));
     }
     ctx.globalAlpha = 1;
   }
@@ -311,7 +497,7 @@ export class BattleRenderer {
         items.push({ y: y0 + SLICE, draw: () => ctx.drawImage(this.wallSlice(kind, y0), Math.round(sheer(gate.x, y0 + SLICE)) - 4 + rattle, y0 - tall - 12) });
       }
       if (gate.hp > 0) items.push({
-        y: 400, draw: () => {
+        y: 900, draw: () => {
           const x = Math.round(sheer(gate.x, GATE_Y)) - 26;
           ctx.fillStyle = '#1f1826';
           ctx.fillRect(x, -10, 60, 7);
@@ -344,25 +530,25 @@ export class BattleRenderer {
     ctx.beginPath();
     ctx.ellipse(Math.round(x), at.y - lift, u.cls === 'cavalry' ? 19 : 10, u.cls === 'cavalry' ? 5 : 3.5, 0, 0, 7);
     ctx.fill();
-    if (s.skillActive > 0 && (s.skill === 'shieldWall' || s.skill === 'cavalryCharge')) {
+    if (s.skillActive > 0 && (s.skill === 'shieldWall' || s.skill === 'cavalryCharge' || s.skill === 'stampede')) {
       ctx.strokeStyle = s.skill === 'shieldWall' ? '#8fd6ff' : '#ffb14a';
       ctx.lineWidth = 2;
       ctx.stroke();
     }
-    if (u.hero) this.drawFlag(x - u.face * (u.cls === 'cavalry' ? 16 : 9), y - (s.boss ? 40 : 14), b.setup.colours[u.side], s.boss, now + u.id * 90);
+    if (u.hero && !u.beast) this.drawFlag(x - u.face * (u.cls === 'cavalry' ? 16 : 9), y - (s.boss ? 40 : 14), b.setup.colours[u.side], s.boss, now + u.id * 90);
     const sprite = this.spriteOf(b, u, step);
     if (u.state === 'rout') ctx.globalAlpha = 0.75;
-    this.put(sprite, x, y, u.face);
+    this.put(sprite, x, y, u.face, 0, sizeOf(u));
     if (u.sinceHurt < 0.1) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.5;
-      this.put(sprite, x, y, u.face);
+      this.put(sprite, x, y, u.face, 0, sizeOf(u));
       ctx.globalCompositeOperation = 'source-over';
     }
     ctx.globalAlpha = 1;
     if (u.hero) {
       const w = s.boss ? 46 : 26;
-      const top = Math.round(y - sprite.h - 6);
+      const top = Math.round(y - sprite.h * sizeOf(u) - 6);
       ctx.fillStyle = '#1f1826';
       ctx.fillRect(Math.round(x - w / 2), top, w, 4);
       ctx.fillStyle = u.side === 0 ? '#7ed067' : '#e2583e';

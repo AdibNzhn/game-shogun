@@ -1,6 +1,7 @@
 /** The campaign islands as a small pixel picture, redrawn when a province changes hands. */
-import { CLAN_IDS, CLANS, HOME_AT, NEIGHBOURS } from '../game/data';
+import { CLANS, HOME_AT, NEIGHBOURS } from '../game/data';
 import { inReach, isAlly } from '../game/campaign';
+import { clansOf } from '../game/rules';
 import { hash2 } from '../game/rng';
 import type { GameState, ProvinceTerrain } from '../game/types';
 import { grain, hex, mix, Pixels, shade } from './pixels';
@@ -24,11 +25,12 @@ const wobble = (x: number, y: number, k: number): number => {
 };
 
 export function campaignImage(s: GameState): string {
+  const ids = clansOf(s);
   const standing = (id: string): number => (s.provinces[id].owned ? 1 : isAlly(s, id) ? 2 : s.provinces[id].tribute > 0 ? 3 : inReach(s, id) ? 4 : 0);
-  const stamp = `${s.clanColour}${CLAN_IDS.map(standing).join('')}`;
+  const stamp = `${s.lesson === null}${s.clanColour}${ids.map(standing).join('')}`;
   if (known?.stamp === stamp) return known.url;
 
-  const sites = [{ at: HOME_AT, id: 'home' }, ...CLAN_IDS.map((id) => ({ at: CLANS[id].at, id }))];
+  const sites = [{ at: HOME_AT, id: 'home' }, ...ids.map((id) => ({ at: CLANS[id].at, id }))];
   const owner = new Int16Array(MAP_W * MAP_H).fill(-1);
   for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
     const px = x + wobble(x, y, 31) + (grain(x >> 1, y >> 1) - 0.5) * 4, py = y + wobble(x, y, 47);
@@ -74,8 +76,8 @@ export function campaignImage(s: GameState): string {
     }
   };
   const siteAt = (id: string): [number, number] => (id === 'home' ? HOME_AT : CLANS[id].at);
-  for (const id of CLAN_IDS) for (const n of NEIGHBOURS[id]) if (n === 'home' || n < id) road(siteAt(id), siteAt(n));
-  for (const id of CLAN_IDS) {
+  for (const id of ids) for (const n of NEIGHBOURS[id]) if (n === 'home' || (n < id && ids.includes(n))) road(siteAt(id), siteAt(n));
+  for (const id of ids) {
     const { terrain, at: [cx, cy] } = CLANS[id];
     for (let k = 0; k < 7; k++) {
       const a = k * 0.9 + hash2(cx, cy, 3) * 6;

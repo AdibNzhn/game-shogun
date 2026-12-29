@@ -1,7 +1,7 @@
 /** Every balance table. Change numbers here; no rules live in this file. */
 import type {
-  BuildingDef, BuildingId, ClanDef, ComboDef, CropDef, CropId, ExpeditionDef, ExpeditionId, FormationDef, FormationId,
-  GearDef, GoalDef, GoodDef, GoodId, RankDef, RecipeDef, RecipeId, SeasonId, SkillDef, SkillId, TechDef, TechId,
+  BeastId, BuildingDef, BuildingId, ClanDef, ComboDef, CropDef, CropId, ExpeditionDef, ExpeditionId, FieldEffect, FormationDef, FormationId,
+  GearDef, GoalDef, GoodDef, GoodId, ProvinceTerrain, RankDef, RecipeDef, RecipeId, SeasonId, SkillDef, SkillId, TechDef, TechId,
   TraitDef, TraitId, TravellerDef, TravellerKind, UnitClass, UnitDef, WeatherDef, WeatherId,
 } from './types';
 
@@ -134,7 +134,7 @@ export const TECHS: Record<TechId, TechDef> = {
   steelwork: { name: 'Steelwork', note: 'Folding iron into blades.', insight: 45, coins: 200, requires: ['joinery'], at: [1, 0], effects: [{ kind: 'recipe', id: 'forgeBlades' }] },
   hospitality: { name: 'Hospitality', note: 'Inns, and 10% better prices everywhere.', insight: 40, coins: 180, requires: ['teaCraft'], at: [1, 2], effects: [{ kind: 'building', id: 'inn' }, { kind: 'sale', value: 0.1 }] },
   fermenting: { name: 'Fermenting', note: 'Soybeans, miso and sake.', insight: 35, coins: 150, requires: ['irrigation'], at: [1, 3], effects: [{ kind: 'building', id: 'brewery' }, { kind: 'crop', id: 'soy' }] },
-  drill: { name: 'Weapon drill', note: 'Opens the dojo. One more soldier behind each captain.', insight: 45, coins: 200, requires: ['joinery'], at: [1, 5], effects: [{ kind: 'building', id: 'dojo' }, { kind: 'troops', value: 1 }] },
+  drill: { name: 'Weapon drill', note: 'Opens the dojo. Four more soldiers behind each captain.', insight: 45, coins: 200, requires: ['joinery'], at: [1, 5], effects: [{ kind: 'building', id: 'dojo' }, { kind: 'troops', value: 1 }] },
   lamellar: { name: 'Lamellar', note: 'Laced plates turn a glancing blow.', insight: 70, coins: 350, requires: ['steelwork'], at: [2, 0], effects: [{ kind: 'recipe', id: 'forgePlates' }] },
   logistics: { name: 'Logistics', note: 'Yokes and handcarts: porters carry four more.', insight: 60, coins: 280, requires: ['masonry'], at: [2, 1], effects: [{ kind: 'haul', value: 4 }] },
   cartography: { name: 'Cartography', note: 'Better maps. Expeditions find 40% more, and more travellers come.', insight: 65, coins: 300, requires: ['hospitality'], at: [2, 2], effects: [{ kind: 'expedition', value: 0.4 }, { kind: 'traffic', value: 3 }] },
@@ -142,7 +142,7 @@ export const TECHS: Record<TechId, TechDef> = {
   warHorses: { name: 'War horses', note: 'Opens the stable, and cavalry with it.', insight: 90, coins: 500, requires: ['drill'], at: [2, 5], effects: [{ kind: 'building', id: 'stable' }] },
   shadowArts: { name: 'Shadow arts', note: 'Shuriken and soft shoes for ninja.', insight: 80, coins: 420, requires: ['drill', 'steelwork'], at: [2, 6], effects: [{ kind: 'expedition', value: 0.2 }] },
   matchlocks: { name: 'Matchlocks', note: 'Slow, smoky and frightening.', insight: 130, coins: 900, requires: ['lamellar', 'cartography'], at: [3, 1], effects: [{ kind: 'siege', value: 0.2 }] },
-  castles: { name: 'Stone castles', note: 'Siege craft and discipline: double damage to gates, two more soldiers per squad.', insight: 160, coins: 1200, requires: ['logistics', 'warHorses'], at: [3, 4], effects: [{ kind: 'siege', value: 0.8 }, { kind: 'troops', value: 2 }] },
+  castles: { name: 'Stone castles', note: 'Siege craft and discipline: double damage to gates, eight more soldiers per squad.', insight: 160, coins: 1200, requires: ['logistics', 'warHorses'], at: [3, 4], effects: [{ kind: 'siege', value: 0.8 }, { kind: 'troops', value: 2 }] },
 };
 export const TECH_IDS = keys(TECHS);
 
@@ -188,6 +188,10 @@ export const GEAR: Record<string, GearDef> = {
   calicoCat: { name: 'Bobtail cat', slot: 'pet', note: 'Raises one paw at customers.', cost: gearCost(260), forged: false, loot: 0.15, tint: '#e9dcc6' },
   oldCrow: { name: 'Old crow', slot: 'pet', note: 'Knows the way back from anywhere.', cost: gearCost(300), forged: false, loot: 0.3, tint: '#2c2c38' },
   tanukiKit: { name: 'Raccoon-dog kit', slot: 'pet', note: 'Carries more than it should be able to.', cost: gearCost(340), forged: false, haul: 5, tint: '#7a6350' },
+  boarPiglet: { name: 'Striped piglet', slot: 'pet', note: 'Small now. Not for long, and not in battle.', cost: gearCost(500), forged: false, beast: 'boar', morale: 4, tint: '#9a6a44' },
+  wolfPup: { name: 'White-eared wolf', slot: 'pet', note: 'Sleeps across the doorway.', cost: gearCost(800), forged: false, beast: 'wolf', attack: 2, tint: '#8b93a3' },
+  springMonkey: { name: 'Spring monkey', slot: 'pet', note: 'Light-fingered, red-faced, loyal.', cost: gearCost(700), forged: false, beast: 'monkey', loot: 0.25, tint: '#b87a58' },
+  bearCub: { name: 'Scar’s cub', slot: 'pet', note: 'Believes it is a very large dog.', cost: gearCost(1400), forged: false, beast: 'bear', attack: 3, morale: 6, tint: '#5a4032' },
   ringedHawk: { name: 'Ringed hawk', slot: 'pet', note: 'Circles above the battle.', cost: gearCost(620), forged: false, attack: 4, morale: 8, tint: '#8a6a48' },
 };
 export const GEAR_IDS = Object.keys(GEAR);
@@ -270,14 +274,23 @@ export const GOALS: GoalDef[] = [
 // ---------------------------------------------------------------- war
 
 export const UNITS: Record<UnitClass, UnitDef> = {
-  militia: { name: 'Spear militia', hp: 34, attack: 8, defence: 3, range: 34, speed: 34, reload: 1.2, skill: 'rallyCry', beats: { cavalry: 1.5 } },
-  samurai: { name: 'Samurai', hp: 48, attack: 12, defence: 6, range: 24, speed: 32, reload: 1.15, skill: 'shieldWall', beats: { militia: 1.25, ninja: 1.2 } },
-  archer: { name: 'Archer', hp: 28, attack: 9, defence: 2, range: 230, speed: 30, reload: 2.4, skill: 'arrowStorm', beats: { ninja: 1.15, militia: 1.15 } },
-  cavalry: { name: 'Cavalry', hp: 56, attack: 14, defence: 5, range: 30, speed: 66, reload: 1.35, skill: 'cavalryCharge', beats: { archer: 1.6, gunner: 1.6 } },
-  gunner: { name: 'Matchlock gunner', hp: 28, attack: 27, defence: 2, range: 250, speed: 26, reload: 5.2, skill: 'thunderVolley', beats: { samurai: 1.3, cavalry: 1.25 } },
-  ninja: { name: 'Ninja', hp: 32, attack: 11, defence: 3, range: 26, speed: 56, reload: 0.85, skill: 'shurikenRain', beats: { archer: 1.35, gunner: 1.5 } },
+  militia: { name: 'Spear militia', hp: 41, attack: 8, defence: 4, range: 36, speed: 42, reload: 1.2, skill: 'rallyCry', beats: { cavalry: 1.6, beast: 1.3 } },
+  samurai: { name: 'Samurai', hp: 44, attack: 11, defence: 6, range: 26, speed: 40, reload: 1.2, skill: 'shieldWall', beats: { militia: 1.2, ninja: 1.25 } },
+  archer: { name: 'Archer', hp: 35, attack: 21, defence: 2, range: 330, speed: 38, reload: 2.6, skill: 'arrowStorm', beats: { militia: 1.35, beast: 1.2 } },
+  cavalry: { name: 'Cavalry', hp: 48, attack: 12, defence: 5, range: 30, speed: 84, reload: 1.4, skill: 'cavalryCharge', beats: { archer: 1.7, gunner: 1.7 } },
+  gunner: { name: 'Matchlock gunner', hp: 30, attack: 38, defence: 2, range: 360, speed: 32, reload: 5.2, skill: 'thunderVolley', beats: { samurai: 1.4, beast: 1.2 } },
+  ninja: { name: 'Ninja', hp: 30, attack: 10, defence: 3, range: 26, speed: 70, reload: 0.9, skill: 'shurikenRain', beats: { archer: 1.5, gunner: 1.6 } },
+  beast: { name: 'Wild beast', hp: 50, attack: 12, defence: 3, range: 28, speed: 78, reload: 1.1, skill: 'stampede', beats: { ninja: 1.25 } },
 };
-export const UNIT_CLASSES = keys(UNITS);
+/** Kinds a villager can lead. */
+export const UNIT_CLASSES = keys(UNITS).filter((u) => u !== 'beast');
+
+export const BEASTS: Record<BeastId, { name: string; plural: string }> = {
+  boar: { name: 'Boar', plural: 'boars' },
+  wolf: { name: 'Wolf', plural: 'wolves' },
+  bear: { name: 'Bear', plural: 'bears' },
+  monkey: { name: 'Monkey', plural: 'monkeys' },
+};
 
 export const SKILLS: Record<SkillId, SkillDef> = {
   rallyCry: { name: 'Rally cry', note: 'Every friendly squad recovers morale.', cooldown: 22, duration: 1 },
@@ -286,6 +299,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
   cavalryCharge: { name: 'Cavalry charge', note: 'Double speed; the first blows land for triple damage and shake morale.', cooldown: 26, duration: 5 },
   thunderVolley: { name: 'Thunder volley', note: 'Every gun fires at once, loaded or not.', cooldown: 28, duration: 1 },
   shurikenRain: { name: 'Shuriken rain', note: 'Stars fall on the nearest cluster of enemies.', cooldown: 22, duration: 2 },
+  stampede: { name: 'Stampede', note: 'The pack doubles its speed and hits three times as hard at first.', cooldown: 24, duration: 4 },
 };
 
 export const FORMATIONS: Record<FormationId, FormationDef> = {
@@ -299,11 +313,28 @@ export const FORMATION_IDS = keys(FORMATIONS);
 export const FORMATION_EDGE = 0.25;
 
 export const WEATHERS: Record<WeatherId, WeatherDef> = {
-  clear: { name: 'Clear', note: 'No effect.', bow: 1, gun: 1, range: 1, speed: 1 },
-  rain: { name: 'Rain', note: 'Damp powder: matchlocks lose 65% of their bite, bows 20%.', bow: 0.8, gun: 0.35, range: 1, speed: 0.92 },
-  fog: { name: 'Fog', note: 'Ranged units see half as far. Ninja strike 25% harder.', bow: 1, gun: 1, range: 0.5, speed: 1 },
-  snow: { name: 'Snow', note: 'Everyone wades. Cavalry suffer most.', bow: 0.95, gun: 0.85, range: 1, speed: 0.75 },
-  wind: { name: 'High wind', note: 'Arrows drift. Smoke clears at once.', bow: 0.65, gun: 1, range: 1, speed: 1 },
+  clear: { name: 'Clear', note: 'A good day for everyone.', effects: [] },
+  rain: { name: 'Rain', note: 'Damp powder and slack bowstrings.', effects: [
+    { who: 'gunner', stat: 'attack', value: -0.6 }, { who: 'archer', stat: 'attack', value: -0.2 }, { who: 'ninja', stat: 'attack', value: -0.1 }, { who: 'all', stat: 'speed', value: -0.08 },
+  ] },
+  fog: { name: 'Fog', note: 'Nobody sees far. The ninja like that.', effects: [
+    { who: 'archer', stat: 'range', value: -0.45 }, { who: 'gunner', stat: 'range', value: -0.45 }, { who: 'ninja', stat: 'attack', value: 0.25 },
+  ] },
+  snow: { name: 'Snow', note: 'Horses flounder and everyone wades.', effects: [
+    { who: 'cavalry', stat: 'attack', value: -0.15 }, { who: 'cavalry', stat: 'speed', value: -0.3 }, { who: 'gunner', stat: 'attack', value: -0.1 }, { who: 'beast', stat: 'attack', value: 0.1 }, { who: 'all', stat: 'speed', value: -0.15 },
+  ] },
+  wind: { name: 'High wind', note: 'Arrows drift, but gun smoke clears at once.', effects: [
+    { who: 'archer', stat: 'attack', value: -0.3 }, { who: 'gunner', stat: 'attack', value: 0.1 },
+  ] },
+};
+
+/** What the ground does, on top of the weather. */
+export const TERRAINS: Record<ProvinceTerrain, { name: string; effects: FieldEffect[] }> = {
+  plain: { name: 'Open plain', effects: [{ who: 'cavalry', stat: 'attack', value: 0.1 }] },
+  forest: { name: 'Woodland', effects: [{ who: 'ninja', stat: 'attack', value: 0.15 }, { who: 'cavalry', stat: 'speed', value: -0.15 }, { who: 'gunner', stat: 'range', value: -0.15 }] },
+  mountain: { name: 'Mountain', effects: [{ who: 'archer', stat: 'range', value: 0.15 }, { who: 'cavalry', stat: 'attack', value: -0.1 }] },
+  coast: { name: 'Shore', effects: [{ who: 'samurai', stat: 'attack', value: 0.05 }] },
+  marsh: { name: 'Marsh', effects: [{ who: 'cavalry', stat: 'speed', value: -0.25 }, { who: 'militia', stat: 'attack', value: 0.1 }] },
 };
 export const WEATHER_IDS = keys(WEATHERS);
 
@@ -371,8 +402,13 @@ export const NEIGHBOURS: Record<string, string[]> = (() => {
 })();
 
 export const GIVEN_NAMES = [
-  'Aki', 'Botan', 'Chiyo', 'Daiki', 'Emi', 'Fumio', 'Ginji', 'Haru', 'Isamu', 'Jun', 'Kaede', 'Koji', 'Mika', 'Masa', 'Nori', 'Natsu', 'Osamu', 'Rei',
+  'Aki', 'Chiyo', 'Daiki', 'Emi', 'Fumio', 'Ginji', 'Haru', 'Isamu', 'Jun', 'Kaede', 'Koji', 'Mika', 'Masa', 'Nori', 'Natsu', 'Osamu', 'Rei',
   'Riku', 'Sana', 'Sora', 'Suzu', 'Taro', 'Tsuki', 'Ume', 'Wataru', 'Yori', 'Yuki', 'Asa', 'Hisa', 'Kiyo', 'Mitsu', 'Nao', 'Raku', 'Shin', 'Toki',
+  'Ayame', 'Chika', 'Eiji', 'Fuyu', 'Goro', 'Hana', 'Ichiro', 'Jiro', 'Kenta', 'Koharu', 'Mei', 'Miyo', 'Naoki', 'Ran', 'Ren', 'Rin', 'Saburo', 'Sayo', 'Shiro', 'Tama', 'Tetsu', 'Tomo', 'Umi', 'Yae',
+];
+/** For when two people share a given name. */
+export const FAMILY_NAMES = [
+  'Ando', 'Doi', 'Endo', 'Fuji', 'Goto', 'Hara', 'Ito', 'Kano', 'Kishi', 'Kubo', 'Mori', 'Noda', 'Oda', 'Ota', 'Sato', 'Seki', 'Tani', 'Toda', 'Ueda', 'Wada',
 ];
 
 export const CLAN_COLOURS = ['#c23b32', '#2f5fae', '#3f8a52', '#7a4a9e', '#c98a26', '#2b8a94'];

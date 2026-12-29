@@ -227,6 +227,41 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: s
 .diary .bad { color: var(--bad); }
 input, textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 2px solid var(--line); background: #fff; border-radius: 0; user-select: text; -webkit-user-select: text; }
 
+/* --------------------------------------------- scouting, heroes, lessons */
+.fx { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; padding: 0; }
+.fx li { padding: 2px 8px; font-size: 14px; line-height: 1.35; color: #fff; }
+.fx .up { background: #36692a; }
+.fx .down { background: #a32c1c; }
+.sky { margin: 12px 0 2px; }
+.sky b { margin-left: 6px; }
+.foes { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 4px 0; padding: 0; }
+.foes li { display: flex; align-items: center; gap: 6px; line-height: 1.2; }
+.foes small { display: block; color: var(--ink-soft); }
+.who { display: flex; align-items: center; gap: 8px; text-align: start; min-height: 44px; }
+.rows li > .who { flex: 1; }
+.match { text-align: end; line-height: 1.25; }
+.match small { display: block; }
+.gifts { list-style: none; margin: 8px 0; padding: 0; font-size: 15px; line-height: 1.35; }
+.gifts li { padding: 4px 10px; margin-bottom: 4px; background: #fbf7ea; border-left: 5px solid; }
+.gifts .up { border-color: var(--leaf); }
+.gifts .down { border-color: var(--torii); }
+.gifts small { display: block; color: var(--ink-soft); }
+.chip.wide { display: flex; width: 100%; gap: 10px; text-align: start; margin: 8px 0; }
+.chip.wide small { display: block; }
+.heroes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.heroes .chip { display: grid; align-content: start; gap: 4px; text-align: start; line-height: 1.25; padding: 8px 10px; }
+.visitor { border-color: var(--leaf); max-height: 60vh; overflow: auto; }
+.visitor .btn { justify-content: center; text-align: center; }
+.lesson { padding: 8px 12px 10px; line-height: 1.3; }
+.lesson b { display: block; font-size: 18px; }
+#goal .lesson p { padding: 4px 0 8px; }
+.lesson small { color: var(--ink-soft); }
+.skip { margin-top: 6px; min-height: 32px; color: var(--ink-soft); text-decoration: underline; font-size: 14px; }
+.lessonline { margin: 0 0 10px; padding: 8px 12px; background: #fff8df; border-left: 5px solid var(--gold); }
+.point { outline: 4px solid var(--gold); outline-offset: 2px; animation: point 1.1s ease-in-out infinite; z-index: 3; }
+#dock .point { outline-offset: -4px; }
+@keyframes point { 50% { outline-color: var(--torii); } }
+
 /* --------------------------------------------- placing things */
 #tool { position: absolute; bottom: 74px; left: 50%; translate: -50% 0; display: flex; gap: 8px; align-items: center; background: var(--paper); border: 4px solid var(--indigo); padding: 8px 8px 8px 14px; width: max-content; max-width: 96vw; }
 #tool .what { display: grid; line-height: 1.25; }
@@ -237,6 +272,10 @@ input, textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 2px 
 #war { position: absolute; inset: 0; background: var(--indigo-deep); z-index: 8; }
 #war-top { position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 0 12px; border-top: 8px solid var(--torii); color: #fff6e0; pointer-events: none; }
 #war-top > * { background: var(--indigo); box-shadow: 0 3px 0 var(--indigo-deep); margin: 0; }
+#war-top .mid { display: grid; justify-items: center; max-width: 520px; }
+#war-top .mid p { margin: 0; }
+#war-top .edge { color: #ffd45e; font: inherit; }
+#war-top .fx { justify-content: center; padding: 0 8px 8px; }
 #war-top p { display: flex; align-items: center; gap: 8px; padding: 8px 14px; line-height: 1.2; }
 #war-top small { display: block; color: #cdd8f0; }
 .army { display: flex; gap: 10px; align-items: center; padding: 8px 12px; width: 280px; }
@@ -244,17 +283,24 @@ input, textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 2px 
 .army.a1 { flex-direction: row-reverse; text-align: end; }
 .army b { font-size: 18px; }
 #war-orders { position: absolute; inset: auto 0 0; padding: 0 12px 10px; display: grid; gap: 8px; justify-content: center; }
-.squads { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-.squad { position: relative; width: 150px; min-height: 84px; padding: 6px 8px; display: flex; gap: 6px; align-items: center; background: var(--paper); overflow: hidden; box-shadow: inset 0 0 0 3px var(--indigo); }
-.squad .mug { width: 44px; flex: none; display: grid; place-items: center; overflow: hidden; height: 60px; }
-.squad .txt { flex: 1; line-height: 1.15; position: relative; z-index: 1; }
+.squads { display: flex; gap: 6px; justify-content: center; }
+.squads .squad { flex: 0 1 164px; min-width: 0; }
+.squads .txt { min-width: 0; }
+.squad { width: 164px; display: grid; background: var(--paper); box-shadow: inset 0 0 0 3px var(--indigo); }
+.pick { position: relative; display: flex; gap: 6px; align-items: center; min-height: 58px; padding: 6px 8px; text-align: start; }
+.squad .mug { width: 38px; flex: none; display: grid; place-items: center; overflow: hidden; height: 50px; }
+.squad .txt { flex: 1; line-height: 1.15; }
 .squad b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .squad .meter { height: 7px; margin: 3px 0; }
-.squad .skill { font: 600 14px/1.1 var(--display); color: var(--ink-soft); }
-.squad.ready { box-shadow: inset 0 0 0 3px var(--gold); background: #fff8df; }
-.squad.ready .skill { color: var(--torii-deep); }
-.squad .cool { position: absolute; inset: auto 0 0; background: rgb(36 53 92 / .2); }
+.skill { min-height: 36px; padding: 4px 8px; background: var(--paper-dim); font: 600 14px/1.1 var(--display); text-align: center; margin: 0 3px 3px; }
+.squad.ready .skill { background: var(--gold); color: #2b2125; }
+.squad.picked { box-shadow: inset 0 0 0 4px var(--torii); background: #fff; }
 .squad.out { opacity: .55; }
+.tip { margin: 0; justify-self: center; background: rgb(25 38 67 / .86); color: #fff6e0; padding: 5px 12px; font-size: 15px; text-align: center; }
+.whom { display: grid; place-items: center; background: var(--indigo); color: #fff6e0; font-family: var(--display); max-width: 120px; overflow: hidden; }
+.go { min-width: 150px; font-size: 20px; }
+.star { font-style: normal; color: var(--gold); margin-left: 4px; }
+.orders .tab[aria-pressed=true] .star { color: #ffe08a; }
 .orders { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 .group { display: flex; }
 .orders .tab { text-align: center; }
@@ -309,20 +355,31 @@ input, textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 2px 
   #tool .what { flex: 1; }
   #war-top { gap: 2px; padding: 0 2px; flex-wrap: wrap; }
   .army { flex: 1 1 45%; width: auto; padding: 6px; gap: 6px; }
-  #war-top p { order: 3; flex: 1 1 100%; justify-content: center; padding: 4px; }
+  #war-top p { justify-content: center; padding: 4px; }
   #war-top small { font-size: 13px; }
   #war-orders { padding: 0 4px 6px; gap: 5px; }
   .squads { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 4px; }
-  .squad { width: auto; min-height: 66px; padding: 5px 6px; }
+  .squad { width: auto; }
+  .pick { min-height: 44px; padding: 4px 6px; }
+  .skill { min-height: 34px; padding: 2px 4px; font-size: 13px; }
+  .tip { font-size: 13px; padding: 3px 8px; }
+  .whom { max-width: 84px; }
+  .go { min-width: 110px; }
+  #war-top .mid { order: 3; flex: 1 1 100%; max-width: none; }
+  #war-top .fx { gap: 3px; padding: 0 4px 5px; }
+  .fx li { font-size: 13px; padding: 1px 6px; }
+  .busy .fx, .squad .now { display: none; }
+  .heroes { grid-template-columns: 1fr; }
+  #left:has(.lesson) { width: calc(100vw - 12px); }
   .squad .mug { display: none; }
   .orders { gap: 4px; }
   .orders .tab { padding: 6px 8px; }
 }
 @media (max-height: 560px) and (min-width: 761px) {
   #mini { width: 110px; height: 110px; }
-  .squad { min-height: 60px; }
+  .pick { min-height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .toast, .point { animation: none; } }
 
 /* Mouse advice is no use to fingers. */
 @media not all and (hover: hover) and (pointer: fine) { .mouse { display: none; } }

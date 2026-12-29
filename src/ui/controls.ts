@@ -7,8 +7,8 @@ export interface MapHandlers {
   tap(x: number, y: number, touch: boolean): void;
   /** Right click. False when there was no tool to put down, so the click counts as a tap. */
   putDown(): boolean;
-  /** True while a drag should draw instead of pan. */
-  drawing(): boolean;
+  /** True when a drag from here should draw instead of pan. */
+  drawing(x: number, y: number, touch: boolean): boolean;
   stroke(x: number, y: number, phase: 'start' | 'move' | 'end' | 'cancel'): void;
 }
 
@@ -46,7 +46,7 @@ export function bindMap(canvas: HTMLCanvasElement, on: MapHandlers): void {
     moved = false;
     // Control-click is the right click of a one-button Mac mouse.
     second = e.pointerType === 'mouse' && (e.button === 2 || (e.button === 0 && e.ctrlKey));
-    stroke = on.drawing() && e.button === 0 && !second;
+    stroke = e.button === 0 && !second && on.drawing(p.x, p.y, e.pointerType !== 'mouse');
     if (stroke) on.stroke(p.x, p.y, 'start');
   });
 

@@ -1,0 +1,87 @@
+/**
+ * The named people of the islands. Each has one gift, which deepens as they gain levels,
+ * and one flaw, which never goes away. All of them are invented for this game.
+ */
+import type { GameState, HeroDef, HeroId, Perks, TraitDef, Villager } from './types';
+
+/** Levels at which a gift reaches its first, second, third and last tier. */
+export const TIER_LEVELS = [1, 8, 16, 26];
+const TIER_WORTH = [1, 1.5, 2, 2.6];
+
+export const HEROES: Record<HeroId, HeroDef> = {
+  okuma: { name: 'Okuma', title: 'the Bear of the Pass', suits: 'militia', story: 'Carried a millstone over the mountain on a bet, then carried it back.', look: 0x0010, stats: { might: 11, agility: 3, wit: 3, craft: 5 },
+    gift: { name: 'Mountain of a man', say: 'Their squad has {n}% more health.', key: 'vigour', value: 0.3 }, flaw: { name: 'Bottomless stomach', say: 'Eats three meals a day.', key: 'appetite', value: 2 } },
+  shigure: { name: 'Shigure', title: 'the Rain Archer', suits: 'archer', story: 'Learned to shoot in a country where the sun is a rumour.', look: 0x0105, stats: { might: 6, agility: 9, wit: 6, craft: 4 },
+    gift: { name: 'Weather eye', say: 'Ignores {n}% of what bad weather and rough ground take away.', key: 'weatherproof', value: 0.4 }, flaw: { name: 'Thin coat', say: 'Takes 20% more harm from blades.', key: 'guard', value: -0.2 } },
+  kinu: { name: 'Kinu', title: 'the Silver Purse', suits: 'militia', story: 'Once sold a man his own umbrella. He thanked her for it.', look: 0x1024, stats: { might: 3, agility: 5, wit: 11, craft: 5 },
+    gift: { name: 'Born to bargain', say: 'Customers pay {n}% more at her counter.', key: 'sale', value: 0.2 }, flaw: { name: 'Hates a fight', say: 'Their squad hits 35% softer.', key: 'power', value: -0.35 } },
+  tetsuba: { name: 'Tetsuba', title: 'the Iron Gate', suits: 'samurai', story: 'Has been shot nine times and remembers two of them.', look: 0x0213, stats: { might: 10, agility: 3, wit: 5, craft: 5 },
+    gift: { name: 'Arrow-breaker', say: 'Their squad takes {n}% less harm from arrows and shot.', key: 'missile', value: 0.25 }, flaw: { name: 'Heavy tread', say: 'Their squad walks 20% slower.', key: 'pace', value: -0.2 } },
+  akane: { name: 'Akane', title: 'the Second Shadow', suits: 'ninja', story: 'You have met her twice. You noticed once.', look: 0x2005, stats: { might: 6, agility: 11, wit: 5, craft: 4 },
+    gift: { name: 'From behind', say: 'Hits enemies {n}% harder from behind.', key: 'backstab', value: 0.35 }, flaw: { name: 'Slight', say: 'Their squad has 20% less health.', key: 'vigour', value: -0.2 } },
+  homura: { name: 'Homura', title: 'the Quick Match', suits: 'gunner', story: 'No eyebrows, no regrets.', look: 0x0231, stats: { might: 5, agility: 7, wit: 6, craft: 8 },
+    gift: { name: 'Powder hands', say: 'Their squad reloads {n}% faster.', key: 'reload', value: 0.15 }, flaw: { name: 'Jumpy', say: 'Their squad starts with 20 less morale.', key: 'morale', value: -20 } },
+  hayate: { name: 'Hayate', title: 'the Gale Rider', suits: 'cavalry', story: 'Taught his horse to bow. The horse taught him to fall.', look: 0x1106, stats: { might: 8, agility: 9, wit: 4, craft: 3 },
+    gift: { name: 'Thunder hooves', say: 'Charges land {n}% harder.', key: 'charge', value: 0.35 }, flaw: { name: 'Burns bright', say: 'Tires 25% faster at work.', key: 'stamina', value: -0.25 } },
+  fumiko: { name: 'Fumiko', title: 'the Brush', suits: 'archer', story: 'Draws the battle the night before. Usually gets the clouds right.', look: 0x0124, stats: { might: 3, agility: 5, wit: 12, craft: 5 },
+    gift: { name: 'Battle painter', say: 'While she stands, a winning formation is worth {n}% more to the whole army.', key: 'tactics', value: 0.06 }, flaw: { name: 'Ink-stained hands', say: 'Their squad hits 25% softer.', key: 'power', value: -0.25 } },
+  genji: { name: 'Genji', title: 'the Thunder Drum', suits: 'militia', story: 'Deaf in one ear, which he calls the lucky one.', look: 0x0012, stats: { might: 8, agility: 4, wit: 6, craft: 5 },
+    gift: { name: 'Heartbeat', say: 'Every friendly squad recovers {n} morale each second.', key: 'aura', value: 0.6, plain: true }, flaw: { name: 'Small following', say: 'Leads 25% fewer soldiers.', key: 'men', value: -0.25 } },
+  botan: { name: 'Mother Botan', title: 'the Herb Wife', suits: 'militia', story: 'Every scar in three valleys has her stitches in it.', look: 0x0321, stats: { might: 5, agility: 4, wit: 9, craft: 7 },
+    gift: { name: 'Field dressing', say: 'Friends near her regain {n}% of their health each second.', key: 'mend', value: 0.006 }, flaw: { name: 'First, do no harm', say: 'Their squad hits 20% softer.', key: 'power', value: -0.2 } },
+  raizo: { name: 'Raizo', title: 'the Bannerless', suits: 'samurai', story: 'Served four lords. Outlived five.', look: 0x0215, stats: { might: 10, agility: 7, wit: 4, craft: 4 },
+    gift: { name: 'Duellist', say: 'Hits enemy captains {n}% harder.', key: 'duel', value: 0.4 }, flaw: { name: 'Old wound', say: 'Hits 20% softer in the rain.', key: 'rain', value: -0.2 } },
+  daigo: { name: 'Daigo', title: 'Green Fingers', suits: 'militia', story: 'Talks to rice. Claims it answers in autumn.', look: 0x0000, stats: { might: 9, agility: 4, wit: 4, craft: 7 },
+    gift: { name: 'Seed whisperer', say: 'Crops grow {n}% faster in his care.', key: 'farm', value: 0.3 }, flaw: { name: 'In no hurry', say: 'Walks 15% slower.', key: 'walk', value: -0.15 } },
+  sen: { name: 'Sen', title: 'the Night Reader', suits: 'archer', story: 'Has read every book on the island, including the ledger.', look: 0x1024, stats: { might: 3, agility: 4, wit: 12, craft: 6 },
+    gift: { name: 'Lamp oil', say: 'Gathers {n}% more insight.', key: 'wit', value: 0.4 }, flaw: { name: 'Up too late', say: 'Tires 30% faster.', key: 'stamina', value: -0.3 } },
+  tombo: { name: 'Tombo', title: 'the Pathfinder', suits: 'ninja', story: 'Has never been lost, only early.', look: 0x0207, stats: { might: 5, agility: 11, wit: 6, craft: 3 },
+    gift: { name: 'Nose for treasure', say: 'Expeditions bring back {n}% more.', key: 'loot', value: 0.4 }, flaw: { name: 'Restless', say: 'Works 15% slower at a post.', key: 'workSpeed', value: -0.15 } },
+  kaji: { name: 'Kaji', title: 'the Spark', suits: 'samurai', story: 'Married to the forge. The forge is stricter.', look: 0x0331, stats: { might: 8, agility: 3, wit: 4, craft: 12 },
+    gift: { name: 'Rhythm of the hammer', say: 'Works {n}% faster at any post.', key: 'workSpeed', value: 0.15 }, flaw: { name: 'Forge appetite', say: 'Eats two meals a day.', key: 'appetite', value: 1 } },
+  yumeji: { name: 'Yumeji', title: 'the Far Eye', suits: 'archer', story: 'Shot the candle out from across the lake. Nobody had asked.', look: 0x1201, stats: { might: 6, agility: 10, wit: 6, craft: 3 },
+    gift: { name: 'Long draw', say: 'Bows and guns in their squad reach {n}% further.', key: 'reach', value: 0.12 }, flaw: { name: 'Delicate', say: 'Their squad has 25% less health.', key: 'vigour', value: -0.25 } },
+};
+export const HERO_IDS = Object.keys(HEROES) as HeroId[];
+/** Who may travel with a new clan. */
+export const COMPANIONS: HeroId[] = ['okuma', 'shigure', 'kinu'];
+
+export const giftTier = (level: number): number => TIER_LEVELS.filter((l) => level >= l).length;
+/** How strong a hero's gift is at a level. */
+export const giftWorth = (id: HeroId, level: number): number => HEROES[id].gift.value * TIER_WORTH[giftTier(level) - 1];
+export function giftText(id: HeroId, level: number): string {
+  const { gift } = HEROES[id];
+  const n = giftWorth(id, level) * (gift.plain ? 1 : 100);
+  return gift.say.replace('{n}', String(Math.round(n * 10) / 10));
+}
+
+const PERKS: (keyof Perks)[] = ['power', 'vigour', 'pace', 'reload', 'reach', 'missile', 'guard', 'backstab', 'charge', 'weatherproof', 'rain', 'duel', 'mend', 'aura', 'tactics', 'men'];
+const isPerk = (key: string): key is keyof Perks => (PERKS as string[]).includes(key);
+
+/** What a hero adds to one of the ordinary trait totals. */
+export function heroTrait(v: Villager, key: keyof TraitDef): number {
+  if (!v.hero) return 0;
+  const { gift, flaw } = HEROES[v.hero];
+  return (gift.key === key ? giftWorth(v.hero, v.level) : 0) + (flaw.key === key ? flaw.value : 0);
+}
+
+export function perksOf(v: Villager): Perks {
+  const out: Perks = {};
+  if (!v.hero) return out;
+  const { gift, flaw } = HEROES[v.hero];
+  if (isPerk(gift.key)) out[gift.key] = giftWorth(v.hero, v.level);
+  if (isPerk(flaw.key)) out[flaw.key] = flaw.value;
+  return out;
+}
+
+/** Heroes who have not joined this village. */
+export const strangers = (state: GameState): HeroId[] => {
+  const here = new Set(state.villagers.map((v) => v.hero));
+  return HERO_IDS.filter((h) => !here.has(h));
+};
+
+/** Turn a freshly made villager into a hero. */
+export function becomeHero(v: Villager, id: HeroId): Villager {
+  const def = HEROES[id];
+  return { ...v, hero: id, name: def.name, look: def.look, traits: [], stats: { ...def.stats } };
+}

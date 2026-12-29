@@ -31,8 +31,9 @@ export type TechEffect =
   | { kind: 'crop'; id: CropId }
   | { kind: 'cropSpeed' | 'sale' | 'haul' | 'siege' | 'troops' | 'expedition' | 'traffic' | 'workSpeed'; value: number };
 
-export type UnitClass = 'militia' | 'samurai' | 'archer' | 'cavalry' | 'gunner' | 'ninja';
-export type SkillId = 'rallyCry' | 'shieldWall' | 'arrowStorm' | 'cavalryCharge' | 'thunderVolley' | 'shurikenRain';
+export type UnitClass = 'militia' | 'samurai' | 'archer' | 'cavalry' | 'gunner' | 'ninja' | 'beast';
+export type BeastId = 'boar' | 'wolf' | 'bear' | 'monkey';
+export type SkillId = 'rallyCry' | 'shieldWall' | 'arrowStorm' | 'cavalryCharge' | 'thunderVolley' | 'shurikenRain' | 'stampede';
 
 export type GearSlot = 'weapon' | 'armor' | 'mount' | 'pet';
 export type StatId = 'might' | 'agility' | 'wit' | 'craft';
@@ -141,6 +142,8 @@ export interface GearDef {
   haul?: number;
   workSpeed?: number;
   antiCavalry?: number;
+  /** Fights beside its owner. */
+  beast?: BeastId;
   morale?: number;
   loot?: number;
   tint?: string;
@@ -204,13 +207,17 @@ export interface FormationDef {
   beats: FormationId;
 }
 
+/** One change the field makes to a kind of soldier: -0.1 is ten per cent less. */
+export interface FieldEffect {
+  who: UnitClass | 'all';
+  stat: 'attack' | 'speed' | 'range';
+  value: number;
+}
+
 export interface WeatherDef {
   name: string;
   note: string;
-  bow: number;
-  gun: number;
-  range: number;
-  speed: number;
+  effects: FieldEffect[];
 }
 
 export interface ClanDef {
@@ -321,6 +328,7 @@ export interface Villager extends Walker {
   xp: number;
   stamina: number;
   traits: TraitId[];
+  hero: HeroId | null;
   gear: Record<GearSlot, string | null>;
   squad: boolean;
   gifts: number;
@@ -418,6 +426,44 @@ export interface Settings {
   autoSkills: boolean;
 }
 
+export type HeroId =
+  | 'okuma' | 'shigure' | 'kinu' | 'tetsuba' | 'akane' | 'homura' | 'hayate' | 'fumiko'
+  | 'genji' | 'botan' | 'raizo' | 'daigo' | 'sen' | 'tombo' | 'kaji' | 'yumeji';
+
+export interface HeroDef {
+  name: string;
+  title: string;
+  story: string;
+  look: number;
+  stats: Record<StatId, number>;
+  /** The kind of soldier they lead best. */
+  suits: UnitClass;
+  /** `say` holds {n}, a percentage unless `plain`. */
+  gift: { name: string; say: string; key: keyof Perks | keyof TraitDef; value: number; plain?: boolean };
+  flaw: { name: string; say: string; key: keyof Perks | keyof TraitDef; value: number };
+}
+
+export type ChallengeId = 'boars' | 'umbrellas' | 'wolves' | 'bannerless' | 'monkeys' | 'ironDrum' | 'lanterns' | 'oldScar' | 'pirates';
+
+export interface ChallengeDef {
+  name: string;
+  foe: string;
+  colour: string;
+  rank: RankId;
+  text: string;
+  army: UnitClass[];
+  boss: string;
+  beast?: BeastId;
+  formation: FormationId;
+  terrain: ProvinceTerrain;
+  weather?: WeatherId;
+  season?: SeasonId;
+  /** What happens if nobody answers. */
+  ignore: string;
+  hero?: HeroId;
+  gear?: string;
+}
+
 /** Jobs the steward can take over. */
 export type AutoJob = 'work' | 'captains' | 'settle' | 'trade' | 'study' | 'build' | 'upgrade' | 'land' | 'trips' | 'festival' | 'raids';
 
@@ -465,6 +511,14 @@ export interface GameState {
   log: VillageEvent[];
   records: YearRecord[];
   totals: Totals;
+  /** Someone at the gate looking for a fight, if anyone. */
+  challenge: { id: ChallengeId; until: number } | null;
+  /** Times each has been beaten. */
+  beaten: Partial<Record<ChallengeId, number>>;
+  /** A hero who would like to move in. */
+  visitor: { hero: HeroId; until: number; coins: number } | null;
+  /** Step of the lessons, or null in the real game. */
+  lesson: number | null;
   settings: Settings;
   auto: AutoPlan;
 }
@@ -520,6 +574,9 @@ export type UnitState = 'march' | 'fight' | 'rout' | 'dead' | 'gone';
 
 export interface BattleUnit {
   id: number;
+  /** Place in the squad: 0 is the captain. */
+  n: number;
+  beast: BeastId | null;
   side: 0 | 1;
   squad: number;
   hero: boolean;
@@ -568,6 +625,48 @@ export interface BattleSquad {
   /** Cavalry and ninja sweep round the edge before striking. */
   flanking: -1 | 0 | 1;
   look: { armour: string | null; mount: string | null };
+  perks: Perks;
+  /** Where the squad's captain belongs, and what the squad has been told to do. */
+  postX: number;
+  postY: number;
+  order: SquadOrder;
+}
+
+/**
+ * charge: seek out the enemy. hold: keep the post. move: march to the post, then hold it.
+ * attack: go for one enemy squad. lead: follow the captain, whom the player is steering.
+ */
+export type SquadOrder = { kind: 'charge' | 'hold' | 'move' | 'lead' } | { kind: 'attack'; squad: number };
+
+/** What sets a captain apart in battle. Shares unless a line says otherwise; 0.2 is twenty per cent more. */
+export interface Perks {
+  power?: number;
+  vigour?: number;
+  pace?: number;
+  /** Faster reloading. */
+  reload?: number;
+  reach?: number;
+  /** Less harm from arrows, shot and stars. */
+  missile?: number;
+  /** Less harm from blades. Negative means more. */
+  guard?: number;
+  /** More harm to enemies struck from behind. */
+  backstab?: number;
+  charge?: number;
+  /** Share of bad weather and rough ground ignored. */
+  weatherproof?: number;
+  /** Change to attack while it rains. */
+  rain?: number;
+  /** More harm to enemy captains. */
+  duel?: number;
+  /** Share of health restored each second to friends nearby. */
+  mend?: number;
+  /** Morale restored each second to every friendly squad. */
+  aura?: number;
+  /** Added to the whole army's bonus for a winning formation. */
+  tactics?: number;
+  /** More soldiers. */
+  men?: number;
 }
 
 export interface Projectile {
@@ -617,6 +716,11 @@ export interface HeroSpec {
   boss: boolean;
   armour: string | null;
   mount: string | null;
+  perks: Perks;
+  /** What a squad of beasts is made of. */
+  beast: BeastId | null;
+  /** An animal that fights beside the captain. */
+  companion: BeastId | null;
 }
 
 export interface BattleSetup {
@@ -636,6 +740,8 @@ export interface BattleSetup {
 
 export interface Battle {
   setup: BattleSetup;
+  /** The army takes its places before the fight; the enemy waits. */
+  phase: 'deploy' | 'fight';
   time: number;
   rng: number;
   stage: number;
@@ -647,7 +753,9 @@ export interface Battle {
   gate: GateState | null;
   formations: [FormationId, FormationId];
   formationReady: number;
-  stance: 'advance' | 'hold';
+  /** Squad whose captain the player is steering, and which way. */
+  lead: number;
+  steer: { x: number; y: number };
   autoSkills: boolean;
   events: BattleEvent[];
   outcome: 'win' | 'loss' | null;
@@ -655,6 +763,7 @@ export interface Battle {
 
 /** What a battle was fought for, kept by the app while the battle runs. */
 export interface BattleCause {
-  kind: 'conquest' | 'raid';
+  kind: 'conquest' | 'raid' | 'challenge';
+  /** A clan, or the challenger's id. */
   clan: string;
 }

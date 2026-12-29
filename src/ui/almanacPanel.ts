@@ -1,18 +1,21 @@
 /** The encyclopedia and the settings page. */
-import { BUILDING_IDS, BUILDINGS, CLAN_COLOURS, COMBOS, CROP_IDS, CROPS, FINAL_YEAR, FORMATION_IDS, FORMATIONS, GEAR, GEAR_IDS, GOOD_IDS, GOODS, RECIPE_IDS, RECIPES, SKILLS, TRAVELLER_KINDS, TRAVELLERS, UNIT_CLASSES, UNITS, WEATHER_IDS, WEATHERS } from '../game/data';
-import { ownedProvinces, scoreOf, yearOf, dayOfSeason, seasonOf } from '../game/rules';
+import { BUILDING_IDS, BUILDINGS, CLAN_COLOURS, COMBOS, CROP_IDS, CROPS, FINAL_YEAR, FORMATION_IDS, FORMATIONS, GEAR, GEAR_IDS, GOOD_IDS, GOODS, RECIPE_IDS, RECIPES, SKILLS, TERRAINS, TRAVELLER_KINDS, TRAVELLERS, UNIT_CLASSES, UNITS, WEATHER_IDS, WEATHERS } from '../game/data';
+import { effectText } from './scoutUi';
+import { CHALLENGE_IDS, CHALLENGES } from '../game/challenges';
+import { giftText, HERO_IDS, HEROES, TIER_LEVELS } from '../game/heroes';
+import { united as allUnited, scoreOf, yearOf, dayOfSeason, seasonOf } from '../game/rules';
 import type { GoodId } from '../game/types';
 import { button, each, esc, good, num, tabs, when } from './html';
 import { gearFacts } from './peoplePanel';
 import { picture } from './view';
 import type { Page } from './view';
 
-const TABS = [['guide', 'How to play'], ['goods', 'Goods'], ['combos', 'Combinations'], ['war', 'War'], ['gear', 'Gear'], ['chronicle', 'Chronicle']] as const;
+const TABS = [['guide', 'How to play'], ['goods', 'Goods'], ['combos', 'Combinations'], ['war', 'War'], ['heroes', 'Heroes'], ['gear', 'Gear'], ['chronicle', 'Chronicle']] as const;
 const EFFECT = { sale: 'better prices', recovery: 'faster rest', speed: 'faster work', yield: 'bigger harvests', insight: 'more insight', training: 'faster training' };
 
 export function almanacPanel(p: Page): string {
   const { v } = p;
-  const page = { guide, goods, combos, war, gear, chronicle }[v.almanacTab];
+  const page = { guide, goods, combos, war, heroes, gear, chronicle }[v.almanacTab];
   return `${tabs('almanacTab', TABS, v.almanacTab)}${page(p)}`;
 }
 
@@ -42,7 +45,25 @@ const war = ({ s, art }: Page): string => `<h3>Soldiers</h3><ul class="rows">${e
   const beats = Object.entries(UNITS[u].beats).map(([k, n]) => `${UNITS[k as keyof typeof UNITS].name.toLowerCase()} (+${Math.round(((n as number) - 1) * 100)}%)`);
   return `<li><span class="with">${picture(art, `u:${u}:${s.clanColour}`, art.unit(u, s.clanColour, 0), 1)}<span><b>${esc(UNITS[u].name)}</b><small>Strong against ${esc(beats.join(' and '))}. ${esc(SKILLS[UNITS[u].skill].name)}: ${esc(SKILLS[UNITS[u].skill].note)}</small></span></span></li>`;
 })}</ul><h3>Formations</h3><ul class="rows">${each(FORMATION_IDS, (f) => `<li><span><b>${esc(FORMATIONS[f].name)}</b><small>${esc(FORMATIONS[f].note)}</small></span><span>beats ${esc(FORMATIONS[FORMATIONS[f].beats].name.toLowerCase())}</span></li>`)}</ul>
-  <h3>Weather</h3><ul class="rows">${each(WEATHER_IDS, (w) => `<li><span><b>${esc(WEATHERS[w].name)}</b><small>${esc(WEATHERS[w].note)}</small></span></li>`)}</ul>`;
+  <h3>Weather</h3><ul class="rows">${each(WEATHER_IDS, (w) => `<li><span><b>${esc(WEATHERS[w].name)}</b><small>${esc(WEATHERS[w].note)} ${WEATHERS[w].effects.map(effectText).join(', ')}</small></span></li>`)}</ul>
+  <h3>Ground</h3><ul class="rows">${each(Object.values(TERRAINS), (t) => `<li><span><b>${esc(t.name)}</b><small>${t.effects.map(effectText).join(', ')}</small></span></li>`)}</ul>
+  <h3>Orders</h3><ul class="rows">
+    <li><span><b>Before the fight</b><small>Drag captains anywhere behind the dashed line. Their soldiers follow.</small></span></li>
+    <li><span><b>Move and attack</b><small>Choose a captain, then tap the ground or an enemy. Dragging the captain does the same.</small></span></li>
+    <li><span><b>Hold</b><small>Stand firm: 20% less harm. Good against blades, bad under arrows.</small></span></li>
+    <li><span><b>Control</b><small>Lead one captain yourself with WASD, or by holding a finger or the mouse where you want to go.</small></span></li>
+  </ul>`;
+
+const heroes = ({ s }: Page): string => {
+  const mine = new Set(s.villagers.map((v) => v.hero));
+  return `<p>Heroes have one gift, which grows at levels ${TIER_LEVELS.slice(1).join(', ')}, and one flaw, which stays. Some come to the gate. Others join you once you have beaten them.</p>
+  <ul class="rows">${each(HERO_IDS, (h) => {
+    const from = CHALLENGE_IDS.find((c) => CHALLENGES[c].hero === h);
+    return `<li class="${mine.has(h) ? 'done' : ''}"><span><b>${esc(HEROES[h].name)} ${esc(HEROES[h].title)}</b><small>${esc(UNITS[HEROES[h].suits].name)}. ${from ? `Beat ${esc(CHALLENGES[from].name)}.` : 'Comes to the gate.'}</small>
+      <ul class="gifts"><li class="up">${esc(giftText(h, 1))}</li><li class="down">${esc(HEROES[h].flaw.say)}</li></ul></span></li>`;
+  })}</ul>
+  <h3>Challengers</h3><ul class="rows">${each(CHALLENGE_IDS, (c) => `<li class="${s.beaten[c] ? 'done' : ''}"><span><b>${esc(CHALLENGES[c].name)}</b><small>${CHALLENGES[c].hero ? `Brings ${esc(HEROES[CHALLENGES[c].hero as keyof typeof HEROES].name)}.` : `Brings a ${esc(GEAR[CHALLENGES[c].gear as string].name.toLowerCase())}, which fights beside its owner.`}</small></span><span>${s.beaten[c] ? `Beaten ${s.beaten[c]}×` : ''}</span></li>`)}</ul>`;
+};
 
 const gear = ({ s }: Page): string => `<p>Some pieces cannot be forged. Look for them on journeys and in caravans.</p><ul class="rows">${each(GEAR_IDS, (g) => {
   const have = s.gear[g] > 0 || s.villagers.some((v) => Object.values(v.gear).includes(g));
@@ -58,7 +79,7 @@ const chronicle = ({ s }: Page): string => {
 };
 
 export function settingsPanel({ s, v, art }: Page): string {
-  const united = ownedProvinces(s) === Object.keys(s.provinces).length;
+  const united = s.lesson === null && allUnited(s);
   const flag = (key: 'sfx' | 'music' | 'sheetArt' | 'autoSkills', name: string, note: string): string =>
     `<li><span><b>${name}</b><small>${note}</small></span>${button('setting', s.settings[key] ? 'On' : 'Off', { a: key, cls: 'btn small toggle', on: s.settings[key], label: name })}</li>`;
   return `
@@ -75,9 +96,11 @@ export function settingsPanel({ s, v, art }: Page): string {
     <p>${v.canSave ? 'The village is saved in this browser every twenty seconds.' : '<span class="warn">This browser will not store saves. Copy the text below to keep your village.</span>'}</p>
     <div class="pair">${button('export', 'Show save text')}${button('import', 'Load from text')}</div>
     ${when(v.saveText !== null, () => `<textarea id="save-text" rows="4" spellcheck="false" aria-label="Save text" placeholder="Paste save text here"></textarea><div class="pair">${button('copySave', 'Copy')}${button('readSave', v.sure === 'readSave' ? 'Tap again: this replaces your village' : 'Load this text')}</div>`)}
+    <h3>Lessons</h3>
+    ${s.lesson === null ? `<p class="hint">A small village and three provinces. Yours is kept safe meanwhile.</p>${button('lessons', 'Play the lessons')}` : button('skipLesson', v.sure === 'skipLesson' ? 'Tap again to skip' : 'Skip the lessons')}
     <h3>Start again</h3>
     <div class="pair">
       ${button('newPlus', v.sure === 'newPlus' ? 'Tap again to begin the next cycle' : `Begin cycle ${s.cycle + 1}`, { off: united ? null : 'Unite every province first.', cls: 'btn' })}
-      ${button('newGame', v.sure === 'newGame' ? 'Tap again: this village will be lost' : 'New village', { cls: 'btn danger' })}
+      ${s.lesson !== null ? '' : button('newGame', v.sure === 'newGame' ? 'Tap again: this village will be lost' : 'New village', { cls: 'btn danger' })}
     </div>`;
 }

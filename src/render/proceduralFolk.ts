@@ -1,5 +1,5 @@
 /** Villagers, travellers, pets and the fallback soldiers, drawn in code. Everyone faces right. */
-import type { UnitClass } from '../game/types';
+import type { BeastId, UnitClass } from '../game/types';
 import type { Drawn } from './proceduralBuildings';
 import { hex, Pixels, shade } from './pixels';
 import type { RGB } from './pixels';
@@ -116,6 +116,79 @@ export function drawPet(kind: string, colour: string, step: number): Drawn {
   return { px, ax: 8, ay: 12 };
 }
 
+// ---------------------------------------------------------------- beasts
+
+const COATS: Record<BeastId, RGB> = { boar: hex('#7d563a'), wolf: hex('#8b93a3'), bear: hex('#573c2e'), monkey: hex('#a9795a') };
+
+/** A wild animal, much the size of a soldier. */
+export function drawBeast(kind: BeastId, step: number): Drawn {
+  const px = new Pixels(64, 52);
+  const c = COATS[kind];
+  const tones = [shade(c, 1.25), c, shade(c, 0.72)];
+  const leg = (x: number, y: number, dx: number, thick: number, dark: boolean): void => {
+    px.line(x, y, x + dx, 46, shade(c, dark ? 0.55 : 0.85), thick);
+    px.rect(x + dx, 46, thick + 1, 2, INK);
+  };
+  const s = step ? 3 : 0;
+  switch (kind) {
+    case 'boar':
+      leg(18, 36, -s, 4, true); leg(38, 36, s, 4, true); leg(22, 37, s, 4, false); leg(42, 37, -s, 4, false);
+      px.blob(29, 30, 17, 10, tones, 0.12);
+      px.blob(44, 32, 9, 8, tones);
+      px.rect(51, 33, 6, 6, shade(c, 1.15));
+      px.rect(56, 34, 2, 4, hex('#d99a86'));
+      px.line(50, 39, 54, 34, hex('#fff4d8'), 2);
+      for (let i = 0; i < 9; i++) px.line(15 + i * 3, 22 - (i % 2), 13 + i * 3, 18 - (i % 3), shade(c, 0.5), 2);
+      px.rect(40, 22, 3, 5, shade(c, 0.7));
+      px.rect(47, 29, 2, 2, INK);
+      px.line(12, 28, 8, 24 + step, shade(c, 0.6), 1);
+      break;
+    case 'wolf':
+      leg(17, 34, -s - 1, 3, true); leg(37, 34, s + 1, 3, true); leg(20, 35, s, 3, false); leg(41, 35, -s, 3, false);
+      px.blob(28, 29, 15, 7, tones);
+      px.blob(38, 27, 8, 8, tones, 0.1);
+      px.blob(47, 21, 6, 5, tones);
+      px.rect(51, 21, 7, 4, shade(c, 1.2));
+      px.rect(57, 21, 2, 2, INK);
+      px.line(43, 17, 42, 11, shade(c, 0.7), 3);
+      px.line(47, 16, 48, 11, shade(c, 0.9), 2);
+      px.rect(49, 19, 2, 1, hex('#ffd65a'));
+      px.rect(53, 25, 4, 1, hex('#fff4d8'));
+      px.line(14, 27, 4, 22 + step * 3, tones[1], 4);
+      px.rect(3, 21 + step * 3, 3, 3, hex('#e9edf2'));
+      px.rect(33, 34, 9, 2, hex('#d7dce4'));
+      break;
+    case 'bear':
+      leg(15, 34, -s, 7, true); leg(38, 34, s, 7, true); leg(20, 35, s, 7, false); leg(43, 35, -s, 7, false);
+      px.blob(29, 26, 20, 14, tones, 0.08);
+      px.blob(48, 20, 9, 9, tones);
+      px.rect(54, 21, 7, 6, shade(c, 1.5));
+      px.rect(59, 21, 3, 3, INK);
+      px.blob(42, 11, 3, 3, [shade(c, 0.8)]);
+      px.blob(51, 11, 3, 3, [shade(c, 0.95)]);
+      px.rect(52, 17, 2, 2, INK);
+      px.line(36, 33, 43, 36, hex('#e9dcc0'), 2);
+      px.rect(55, 27, 4, 1, hex('#fff4d8'));
+      break;
+    case 'monkey':
+      leg(24, 38, -s, 4, true); leg(33, 38, s, 4, false);
+      px.blob(29, 32, 9, 9, tones, 0.1);
+      px.blob(35, 19, 9, 8, [shade(c, 1.35), shade(c, 1.15), c]);
+      px.rect(36, 16, 8, 8, hex('#d8604c'));
+      px.rect(38, 21, 7, 4, hex('#e58a72'));
+      px.rect(38, 18, 1, 2, INK);
+      px.rect(42, 18, 1, 2, INK);
+      px.line(35, 29, 47, 27 - step * 3, shade(c, 0.95), 4);
+      px.rect(47, 26 - step * 3, 4, 4, hex('#d8604c'));
+      px.line(27, 30, 18, 38 + step, shade(c, 0.65), 3);
+      px.line(21, 36, 12, 29 + step * 2, shade(c, 0.7), 2);
+      break;
+  }
+  px.outline(INK, 0.8);
+  px.shadow(31, 48, 18, 3);
+  return { px, ax: 31, ay: 48 };
+}
+
 // ---------------------------------------------------------------- soldiers
 
 const STEEL = hex('#cfd8e2');
@@ -147,6 +220,7 @@ function horse(px: Pixels, coat: RGB, trap: RGB, step: number): void {
 
 /** A soldier in clan colours. */
 export function drawSoldier(cls: UnitClass, colour: string, step: number): Drawn {
+  if (cls === 'beast') return drawBeast('wolf', step);
   const px = new Pixels(64, 62);
   const c = hex(colour);
   const cloth = shade(c, 0.6);

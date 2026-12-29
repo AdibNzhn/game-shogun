@@ -1,4 +1,5 @@
 /** What happens once a day: meals, tribute, orders, caravans, homecomings and luck. */
+import { rollChallenge } from './challenges';
 import { isAlly, rollRaid, tributeFrom } from './campaign';
 import {
   CLAN_IDS, CLANS, DAYS_PER_SEASON, DAYS_PER_YEAR, EXPEDITIONS, FINAL_YEAR, GEAR, GEAR_IDS, GOALS, GOOD_IDS, GOODS, PATRONS,
@@ -19,11 +20,15 @@ export function startDay(s: GameState, events: SimEvent[]): void {
   };
   feed(s, say);
   collectTribute(s);
-  updateRequests(s, say);
-  updateCaravan(s, say);
   bringHome(s, say);
-  if (s.day > 4 && rand(s) < 0.12) chance(s, say);
-  rollRaid(s, events);
+  // Nothing unexpected happens during the lessons.
+  if (s.lesson === null) {
+    updateRequests(s, say);
+    updateCaravan(s, say);
+    if (s.day > 4 && rand(s) < 0.12) chance(s, say);
+    rollRaid(s, events);
+    rollChallenge(s, events);
+  }
   if (s.day % DAYS_PER_YEAR === 0) closeYear(s, say);
   for (const id of CLAN_IDS) {
     const p = s.provinces[id];
@@ -210,6 +215,7 @@ export function progressOf(s: GameState, check: GoalCheck): number {
 }
 
 export function checkGoal(s: GameState, events: SimEvent[]): void {
+  if (s.lesson !== null) return;
   const goal = GOALS[s.goal];
   if (!goal || progressOf(s, goal.check) < goal.check.count) return;
   s.goal++;

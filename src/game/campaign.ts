@@ -1,9 +1,10 @@
 /** Provinces, diplomacy, raids, and turning a quarrel into a BattleSetup. */
-import { BUILDINGS, CLAN_IDS, CLANS, NEIGHBOURS, RANKS, SEASON_WEATHER, WEATHER_IDS } from './data';
+import { BEASTS, BUILDINGS, CLAN_IDS, CLANS, NEIGHBOURS, RANKS, SEASON_WEATHER, WEATHER_IDS } from './data';
+import { challengeLevel, challengeReward, CHALLENGES } from './challenges';
 import { pick, pickWeighted, rand, randInt } from './rng';
 import { rankOf, seasonOf } from './rules';
 import { draftOf } from './state';
-import type { Battle, BattleCause, BattleSetup, GameState, HeroSpec, Result, SimEvent, UnitClass, WeatherId } from './types';
+import type { Battle, BattleCause, BattleSetup, GameState, BeastId, ChallengeId, FormationId, HeroSpec, ProvinceTerrain, Result, SimEvent, UnitClass, WeatherId } from './types';
 import { heroSpecOf, squadPower, techSum } from './villagers';
 
 const HARDER_EACH_CYCLE = 10;
@@ -27,7 +28,7 @@ export const armyPower = (heroes: HeroSpec[]): number => heroes.reduce((n, h) =>
 
 // ---------------------------------------------------------------- enemy armies
 
-function captain(level: number, cls: UnitClass, name: string, boss: boolean, fewer = 0): HeroSpec {
+function captain(level: number, cls: UnitClass, name: string, boss: boolean, fewer = 0, beast: BeastId | null = null): HeroSpec {
   return {
     name, villagerId: null, cls, boss,
     level: Math.max(1, Math.round(level * 1.5) + (boss ? 6 : 0)),
@@ -37,9 +38,12 @@ function captain(level: number, cls: UnitClass, name: string, boss: boolean, few
     might: 5 + level,
     morale: boss ? 30 : level,
     antiCavalry: cls === 'militia' ? Math.min(0.8, 0.3 + level * 0.03) : 0,
-    troops: Math.max(2, Math.min(9, 3 + Math.floor(level / 4)) - fewer),
+    troops: Math.max(4, Math.min(48, 16 + level) - fewer * 3),
     armour: boss ? 'stormPlate' : level > 8 ? 'lacedArmour' : null,
     mount: cls === 'cavalry' ? 'bayHorse' : null,
+    perks: {},
+    beast,
+    companion: null,
   };
 }
 
@@ -62,40 +66,84 @@ export function enemyWaves(state: GameState, clan: string): HeroSpec[][] {
 
 export const enemyPower = (state: GameState, clan: string): number => Math.max(...enemyWaves(state, clan).map(armyPower));
 
+function raidWave(state: GameState, clan: string): HeroSpec[] {
+  const def = CLANS[clan];
+  const held = Math.min(3, Math.floor(watchtowers(state) / 2));
+  return def.army.slice(0, 4).map((cls, i) => captain(Math.max(1, threat(state, clan) - 1), cls, i ? `${def.name} raider` : `${def.name} raid leader`, false, held));
+}
+
+function challengeWave(state: GameState, id: ChallengeId): HeroSpec[] {
+  const def = CHALLENGES[id];
+  const level = challengeLevel(state, id);
+  return def.army.map((cls, i) => captain(Math.max(1, level - (i ? 1 : 0)), cls, i ? (def.beast ? `Lead ${BEASTS[def.beast].name.toLowerCase()}` : 'Their captain') : def.boss, false, i ? 1 : 0, def.beast ?? null));
+}
+
+/** Everything about the other side of a quarrel, whoever they are. */
+export interface Foe {
+  name: string;
+  colour: string;
+  title: string;
+  level: number;
+  terrain: ProvinceTerrain;
+  weather: WeatherId;
+  walls: 0 | 1 | 2 | 3;
+  formation: FormationId;
+  waves: HeroSpec[][];
+}
+
+export function foeOf(state: GameState, cause: BattleCause): Foe {
+  if (cause.kind === 'challenge') {
+    const id = cause.clan as ChallengeId;
+    const def = CHALLENGES[id];
+    return {
+      name: def.foe, colour: def.colour, title: def.name, level: challengeLevel(state, id), terrain: def.terrain,
+      weather: def.weather ?? forecast(state), walls: 0, formation: def.formation, waves: [challengeWave(state, id)],
+    };
+  }
+  const def = CLANS[cause.clan];
+  const raid = cause.kind === 'raid';
+  return {
+    name: def.name, colour: def.colour, title: raid ? `${def.name} raid on ${state.clanName}` : `Battle for ${def.province}`, level: threat(state, cause.clan),
+    terrain: raid ? 'plain' : def.terrain, weather: forecast(state), walls: raid ? 0 : def.walls, formation: def.formation,
+    waves: raid ? [raidWave(state, cause.clan)] : enemyWaves(state, cause.clan),
+  };
+}
+
+export const foePower = (foe: Foe): number => Math.max(...foe.waves.map(armyPower));
+
 // ---------------------------------------------------------------- battles
 
-export function forecast(state: GameState): WeatherId {
-  const odds = SEASON_WEATHER[seasonOf(state.day)];
+/** The weather today, or `ahead` days from now. */
+export function forecast(state: GameState, ahead = 0): WeatherId {
+  // Lessons are given in good weather.
+  if (state.lesson !== null) return 'clear';
+  const day = state.day + ahead;
+  const odds = SEASON_WEATHER[seasonOf(day)];
   // The same all day, so the player can wait for better weather.
-  const dice = { rng: (state.seed + state.day * 7919) | 0 };
+  const dice = { rng: (state.seed + day * 7919) | 0 };
   rand(dice);
   return pickWeighted(dice, WEATHER_IDS, (w) => odds[WEATHER_IDS.indexOf(w)]) ?? 'clear';
 }
 
 export function battleFor(state: GameState, cause: BattleCause): BattleSetup {
-  const def = CLANS[cause.clan];
+  const foe = foeOf(state, cause);
   const allies = musterable(state);
-  const raid = cause.kind === 'raid';
-  if (!raid) {
+  if (cause.kind === 'conquest') {
     const friend = NEIGHBOURS[cause.clan].find((n) => n !== 'home' && isAlly(state, n));
     if (friend) allies.push(captain(threat(state, friend), CLANS[friend].army[0], `${CLANS[friend].name} allies`, false));
   }
-  const towers = watchtowers(state);
-  const waves = raid
-    ? [def.army.slice(0, 4).map((cls, i) => captain(Math.max(1, threat(state, cause.clan) - 1), cls, i ? `${def.name} raider` : `${def.name} raid leader`, false, Math.min(3, Math.floor(towers / 2))))]
-    : enemyWaves(state, cause.clan);
   return {
     seed: (state.rng ^ (state.day * 2654435761)) | 0,
-    title: raid ? `${def.name} raid on ${state.clanName}` : `Battle for ${def.province}`,
-    weather: forecast(state),
-    terrain: raid ? 'plain' : def.terrain,
-    walls: raid ? 0 : def.walls,
+    title: foe.title,
+    weather: foe.weather,
+    terrain: foe.terrain,
+    walls: foe.walls,
     siege: 1 + techSum(state, 'siege'),
     allies,
-    waves,
-    formations: [state.formation, def.formation],
-    colours: [state.clanColour, def.colour],
-    names: [state.clanName, def.name],
+    waves: foe.waves,
+    formations: [state.formation, foe.formation],
+    colours: [state.clanColour, foe.colour],
+    names: [state.clanName, foe.name],
   };
 }
 
@@ -110,11 +158,9 @@ export interface Spoils {
 /** Bring the result of a battle home. */
 export function settleBattle(state: GameState, cause: BattleCause, battle: Battle): { state: GameState; spoils: Spoils } {
   const s = draftOf(state);
-  const def = CLANS[cause.clan];
-  const p = s.provinces[cause.clan];
   const won = battle.outcome === 'win';
   const spoils: Spoils = { won, coins: 0, renown: 0, finds: [], lines: [] };
-  const level = threat(state, cause.clan);
+  const { level } = foeOf(state, cause);
 
   for (const squad of battle.squads) {
     if (squad.side !== 0 || squad.villagerId === null) continue;
@@ -127,6 +173,24 @@ export function settleBattle(state: GameState, cause: BattleCause, battle: Battl
     if (squad.alive === 0) spoils.lines.push(`${v.name} was carried home and needs rest.`);
   }
 
+  if (cause.kind === 'challenge') {
+    const id = cause.clan as ChallengeId;
+    s.challenge = null;
+    if (won) {
+      const prize = challengeReward(s, id);
+      spoils.coins = prize.coins;
+      spoils.renown = prize.renown;
+      spoils.finds.push(...prize.finds);
+      spoils.lines.unshift(...prize.lines);
+      s.log.unshift({ day: s.day, text: `${CHALLENGES[id].name} beaten.`, tone: 'good' });
+    } else {
+      spoils.lines.unshift('They laugh about it all the way home. They may be back.');
+      s.log.unshift({ day: s.day, text: `${CHALLENGES[id].name} got the better of us.`, tone: 'bad' });
+    }
+    return bring(s, spoils);
+  }
+  const def = CLANS[cause.clan];
+  const p = s.provinces[cause.clan];
   if (cause.kind === 'conquest') {
     if (won) {
       p.owned = true;
@@ -164,9 +228,14 @@ export function settleBattle(state: GameState, cause: BattleCause, battle: Battl
       s.log.unshift({ day: s.day, text: `${def.name} raiders took ${loss} coins.`, tone: 'bad' });
     }
   }
+  return bring(s, spoils);
+}
+
+/** Bank the winnings. Edits the draft. */
+function bring(s: GameState, spoils: Spoils): { state: GameState; spoils: Spoils } {
   s.coins += spoils.coins;
   s.renown += spoils.renown;
-  if (won) s.totals.battlesWon++;
+  if (spoils.won) s.totals.battlesWon++;
   else s.totals.battlesLost++;
   return { state: s, spoils };
 }
@@ -207,15 +276,15 @@ export function payRaiders(state: GameState): Result {
 // ---------------------------------------------------------------- diplomacy
 
 export const giftCost = (state: GameState, clan: string): number => 50 + threat(state, clan) * 22;
-export const pledgeRenown = (state: GameState, clan: string): number => 100 + threat(state, clan) * 90;
+export const pledgeRenown = (state: GameState, clan: string): number => (state.lesson === null ? 100 + threat(state, clan) * 90 : 0);
 
 export function sendGift(state: GameState, clan: string): Result {
   const cost = giftCost(state, clan);
-  if (state.provinces[clan].gifted > state.day - 3) return { ok: false, why: 'Your last gift is still being unwrapped. Wait three days between gifts.' };
+  if (state.lesson === null && state.provinces[clan].gifted > state.day - 3) return { ok: false, why: 'Your last gift is still being unwrapped. Wait three days between gifts.' };
   if (state.coins < cost) return { ok: false, why: `A fitting gift costs ${cost} coins.` };
   const s = draftOf(state);
   const p = s.provinces[clan];
-  const warmth = randInt(s, 14, 22) - Math.round(CLANS[clan].temper * 6);
+  const warmth = s.lesson === null ? randInt(s, 14, 22) - Math.round(CLANS[clan].temper * 6) : 48;
   s.coins -= cost;
   p.relation = Math.min(100, p.relation + warmth);
   p.gifted = s.day;

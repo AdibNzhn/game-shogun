@@ -1,10 +1,11 @@
 /** What a villager is worth: at work, on the road and in the field. */
 import { GEAR, TECHS, TRAITS, UNITS } from './data';
+import { heroTrait, perksOf } from './heroes';
 import type { GameState, GearDef, GearSlot, HeroSpec, StatId, TechEffect, TraitDef, UnitClass, Villager } from './types';
 
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'armor', 'mount', 'pet'];
 
-const traitSum = (v: Villager, key: keyof TraitDef): number => v.traits.reduce((n, t) => n + ((TRAITS[t][key] as number | undefined) ?? 0), 0);
+const traitSum = (v: Villager, key: keyof TraitDef): number => v.traits.reduce((n, t) => n + ((TRAITS[t][key] as number | undefined) ?? 0), 0) + heroTrait(v, key);
 
 export const gearOf = (v: Villager): GearDef[] => GEAR_SLOTS.flatMap((s) => (v.gear[s] ? [GEAR[v.gear[s] as string]] : []));
 
@@ -51,10 +52,13 @@ export function heroSpecOf(state: GameState, v: Villager): HeroSpec {
     might: v.stats.might,
     morale: gearSum(v, 'morale') + traitSum(v, 'morale'),
     antiCavalry: gearSum(v, 'antiCavalry'),
-    troops: 4 + Math.floor(v.level / 6) + techSum(state, 'troops'),
+    troops: 18 + Math.floor(v.level * 0.6) + techSum(state, 'troops') * 4,
     boss: false,
     armour: v.gear.armor,
     mount: v.gear.mount,
+    perks: perksOf(v),
+    beast: null,
+    companion: (v.gear.pet && GEAR[v.gear.pet].beast) || null,
   };
 }
 
@@ -63,5 +67,7 @@ export function squadPower(h: HeroSpec): number {
   const u = UNITS[h.cls];
   const hit = (u.attack + h.attack * 0.6 + h.level * 0.7) / u.reload;
   const last = u.hp + h.level * 3 + (u.defence + h.defence) * 4;
-  return Math.round((Math.sqrt(hit * last) * (h.troops + 2)) / 4);
+  const p = h.perks;
+  const knack = 1 + (p.power ?? 0) * 0.5 + (p.vigour ?? 0) * 0.5 + (p.reload ?? 0) * 0.5 + (p.missile ?? 0) * 0.25;
+  return Math.round((Math.sqrt(hit * last) * (h.troops * (1 + (p.men ?? 0)) + 4 + (h.companion ? 2 : 0)) * knack) / 10);
 }

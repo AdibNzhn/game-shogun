@@ -1,13 +1,16 @@
 /** Creating, copying, saving, loading and migrating a game. */
 import {
-  BUILDINGS, CLAN_COLOURS, CLAN_IDS, CLANS, CROPS, EXPEDITIONS, FORMATIONS, GEAR, GIVEN_NAMES, GOOD_IDS, GOODS, RECIPES, TECHS, TRAIT_IDS, TRAITS,
+  BUILDINGS, CLAN_COLOURS, CLAN_IDS, CLANS, CROPS, EXPEDITIONS, FAMILY_NAMES, FORMATIONS, GEAR, GIVEN_NAMES, GOOD_IDS, GOODS, RECIPES, TECHS, TRAIT_IDS, TRAITS,
 } from './data';
+import { CHALLENGE_IDS, CHALLENGES } from './challenges';
+import { HEROES } from './heroes';
 import { pick, rand, randInt } from './rng';
-import type { Building, BuildingId, ExpeditionId, GameState, GearSlot, GoodId, ProvinceState, StatId, Villager } from './types';
+import type { Building, BuildingId, ChallengeId, ExpeditionId, GameState, GearSlot, GoodId, HeroId, ProvinceState, StatId, Villager } from './types';
 import { HOME_PLOT, TILES, startingTiles, WORLD } from './world';
 
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'shogun-hamlet:save';
+const LESSON_KEY = 'shogun-hamlet:lesson';
 
 // ---------------------------------------------------------------- new game
 
@@ -19,8 +22,10 @@ export function newBuilding(id: number, kind: BuildingId, x: number, y: number):
 export function newVillager(state: GameState, homeId: number, x: number, y: number, skilled = 0): Villager {
   const taken = new Set(state.villagers.map((v) => v.name));
   const free = GIVEN_NAMES.filter((n) => !taken.has(n));
-  const base = free.length ? pick(state, free) : pick(state, GIVEN_NAMES);
-  let name = base;
+  let name = pick(state, free.length ? free : GIVEN_NAMES);
+  // Once the short names run out people go by both, and only a crowd needs numbers.
+  if (taken.has(name)) name = `${pick(state, FAMILY_NAMES)} ${name}`;
+  const base = name;
   for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
   const stat = (): number => randInt(state, 3, 7) + randInt(state, 0, skilled);
   const first = pick(state, TRAIT_IDS);
@@ -32,7 +37,7 @@ export function newVillager(state: GameState, homeId: number, x: number, y: numb
   return {
     id: state.nextId++, name, look: randInt(state, 0, 1 << 24), x, y, path: [], leg: 0, dir: 1, homeId, workId: null,
     stats: { might: stat(), agility: stat(), wit: stat(), craft: stat() },
-    level: 1, xp: 0, stamina: 100, traits,
+    level: 1, xp: 0, stamina: 100, traits, hero: null,
     gear: { weapon: null, armor: null, mount: null, pet: null },
     squad: false, gifts: 0, deeds: { hours: 0, hauled: 0, sold: 0, wins: 0 }, task: { kind: 'idle', wait: rand(state) * 2 },
   };
@@ -61,6 +66,7 @@ export function newGame(seed: number, clanName = 'Hinata', clanColour = CLAN_COL
     log: [{ day: 0, text: 'You arrive with five villagers, a cart of rice and a letter of title.', tone: 'plain' }],
     records: [],
     totals: { sales: 0, earned: 0, made: {}, expeditions: 0, requests: 0, battlesWon: 0, battlesLost: 0 },
+    challenge: null, beaten: {}, visitor: null, lesson: null,
     settings: { sfx: true, music: false, sheetArt: true, autoSkills: false },
     auto: { on: false, reserve: 100, work: true, captains: true, settle: true, trade: true, study: true, build: true, upgrade: true, land: true, trips: true, festival: true, raids: false },
   };
@@ -83,7 +89,7 @@ export function newGamePlus(old: GameState): GameState {
   const veterans = [...old.villagers].sort((a, b) => b.level - a.level).slice(0, 2);
   veterans.forEach((v, i) => {
     const slot = next.villagers[i];
-    next.villagers[i] = { ...slot, name: v.name, look: v.look, stats: { ...v.stats }, level: Math.max(1, Math.floor(v.level / 2)), traits: [...v.traits], gear: { ...v.gear } };
+    next.villagers[i] = { ...slot, name: v.name, look: v.look, stats: { ...v.stats }, level: Math.max(1, Math.floor(v.level / 2)), traits: [...v.traits], hero: v.hero, gear: { ...v.gear } };
   });
   next.log = [{ day: 0, text: `Cycle ${next.cycle}. Two veterans walk beside you, and the rival clans have grown.`, tone: 'plain' }];
   return next;
@@ -112,6 +118,7 @@ export function draftOf(state: GameState): GameState {
     log: state.log.slice(),
     records: state.records.slice(),
     totals: { ...state.totals, made: { ...state.totals.made } },
+    beaten: { ...state.beaten },
     settings: { ...state.settings },
     auto: { ...state.auto },
   };
@@ -252,6 +259,7 @@ export function deserialise(text: string): GameState {
       homeId: ids.has(made.homeId) ? made.homeId : manor.id,
       stats: Object.fromEntries((['might', 'agility', 'wit', 'craft'] as StatId[]).map((s) => [s, num(stats[s], 4)])) as Record<StatId, number>,
       traits: made.traits.filter((t) => t in TRAITS),
+      hero: typeof v.hero === 'string' && v.hero in HEROES ? (v.hero as Villager['hero']) : null,
       gear: Object.fromEntries(slots.map((s) => [s, typeof gear[s] === 'string' && GEAR[gear[s]]?.slot === s ? gear[s] : null])) as Villager['gear'],
       deeds: { hours: num(deeds.hours, 0), hauled: num(deeds.hauled, 0), sold: num(deeds.sold, 0), wins: num(deeds.wins, 0) },
       path: [],
@@ -271,6 +279,13 @@ export function deserialise(text: string): GameState {
   );
   state.raid = isObject(raw.raid) && typeof raw.raid.clan === 'string' && raw.raid.clan in CLANS
     ? { clan: raw.raid.clan, day: num(raw.raid.day, state.day), payoff: num(raw.raid.payoff, 0) } : null;
+  state.challenge = isObject(raw.challenge) && typeof raw.challenge.id === 'string' && raw.challenge.id in CHALLENGES
+    ? { id: raw.challenge.id as ChallengeId, until: num(raw.challenge.until, state.day) } : null;
+  const beaten = isObject(raw.beaten) ? raw.beaten : {};
+  state.beaten = Object.fromEntries(CHALLENGE_IDS.filter((c) => num(beaten[c], 0) > 0).map((c) => [c, num(beaten[c], 0)]));
+  state.visitor = isObject(raw.visitor) && typeof raw.visitor.hero === 'string' && raw.visitor.hero in HEROES
+    ? { hero: raw.visitor.hero as HeroId, until: num(raw.visitor.until, state.day), coins: num(raw.visitor.coins, 0) } : null;
+  state.lesson = typeof raw.lesson === 'number' && raw.lesson >= 0 ? Math.floor(raw.lesson) : null;
   state.requests = list(raw.requests).filter((r) => typeof r.good === 'string' && r.good in GOODS).map((r) => ({
     id: num(r.id, 0), patron: String(r.patron), good: r.good as GoodId, qty: num(r.qty, 1), coins: num(r.coins, 0), renown: num(r.renown, 0), due: num(r.due, 0),
   }));
@@ -301,7 +316,7 @@ export function deserialise(text: string): GameState {
 /** False when the browser refuses storage, so the interface can say so. */
 export function saveLocal(state: GameState): boolean {
   try {
-    localStorage.setItem(SAVE_KEY, serialise(state));
+    localStorage.setItem(state.lesson === null ? SAVE_KEY : LESSON_KEY, serialise(state));
     return true;
   } catch {
     return false;
@@ -309,14 +324,28 @@ export function saveLocal(state: GameState): boolean {
 }
 
 /** Null when there is no save; throws when there is one that cannot be read. */
-export function loadLocal(): GameState | null {
+export function loadLocal(key = SAVE_KEY): GameState | null {
   let text: string | null;
   try {
-    text = localStorage.getItem(SAVE_KEY);
+    text = localStorage.getItem(key);
   } catch {
     return null;
   }
   return text ? deserialise(text) : null;
+}
+
+/** The lessons are kept apart, so they can be played again without touching the real village. */
+export const loadLesson = (): GameState | null => {
+  try {
+    return loadLocal(LESSON_KEY);
+  } catch {
+    return null;
+  }
+};
+export function dropLesson(): void {
+  try {
+    localStorage.removeItem(LESSON_KEY);
+  } catch { /* Nothing was stored. */ }
 }
 
 /** Move a save that cannot be read out of the way instead of overwriting it. */

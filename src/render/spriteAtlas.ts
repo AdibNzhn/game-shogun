@@ -7,12 +7,12 @@
  *   building.<kind>   unit.<class>   portrait.<class>
  */
 import { GEAR } from '../game/data';
-import type { BuildingId, SeasonId, UnitClass } from '../game/types';
+import type { BeastId, BuildingId, SeasonId, UnitClass } from '../game/types';
 import { grain, hex, luma, mix, Pixels, shade } from './pixels';
 import type { RGB } from './pixels';
 import { drawBuilding, drawField, drawRock, drawTree } from './proceduralBuildings';
 import type { Drawn, TreeKind } from './proceduralBuildings';
-import { drawPet, drawSoldier, drawWalker } from './proceduralFolk';
+import { drawBeast, drawPet, drawSoldier, drawWalker } from './proceduralFolk';
 import type { WalkerLook } from './proceduralFolk';
 
 export interface Sprite {
@@ -128,6 +128,10 @@ export class SpriteAtlas {
 
   pet(id: string, step: number): Sprite {
     return this.keep(`p:${id}:${step}`, () => drawPet(id, GEAR[id].tint ?? '#8a6a48', step));
+  }
+
+  beast(kind: BeastId, step: number): Sprite {
+    return this.keep(`a:${kind}:${step}`, () => drawBeast(kind, step));
   }
 
   /** A battle unit in clan colours. */

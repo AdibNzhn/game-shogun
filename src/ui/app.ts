@@ -4,17 +4,22 @@
  */
 import { audio } from '../audio/sfx';
 import type { SfxName } from '../audio/sfx';
-import { BATTLE_STEP, orderFormation, retreat, startBattle, stepBattle, useSkill } from '../game/battleSim';
+import {
+  BATTLE_STEP, beginFight, DEPLOY_X, deployBattle, FIELD_D, orderAttack, orderFormation, orderMove, orderStance, release, retreat, stepBattle, takeLead, useSkill,
+} from '../game/battleSim';
+import { joinHero, welcomeVisitor } from '../game/challenges';
 import { askPledge, askTruce, battleFor, demandTribute, forecast, musterable, payRaiders, sendGift, settleBattle } from '../game/campaign';
 import {
   assign, assignBest, build, buildPrice, buyOffer, buyPlot, clearTile, demolish, equip, fillRequest, giveGift, holdFestival, layRoad, makeGear,
   plotCost, plotProblem, roadPrice, roadProblem, sendExpedition, setCrop, setRecipe, setSquad, shortfall, siteProblem, study, studyProblem, trainCaptain, trainCaptains, upgrade, welcomeSettler,
 } from '../game/commands';
 import { BUILDINGS, CLAN_COLOURS, TECH_IDS } from '../game/data';
-import { ownedProvinces, seasonOf } from '../game/rules';
-import { deserialise, draftOf, newGame, newGamePlus, saveLocal, serialise } from '../game/state';
+import { COMPANIONS, giftText, HEROES } from '../game/heroes';
+import { advanceLesson, lessonOver, lessonStep, newLesson } from '../game/lesson';
+import { seasonOf, united } from '../game/rules';
+import { deserialise, draftOf, dropLesson, loadLocal, newGame, newGamePlus, saveLocal, serialise } from '../game/state';
 import { runSteward } from '../game/steward';
-import type { AutoJob, BattleCause, BattleEvent, BuildingId, CropId, ExpeditionId, FormationId, GameState, GearSlot, GoodId, RecipeId, Result, TechId } from '../game/types';
+import type { AutoJob, BattleCause, BattleEvent, BuildingId, CropId, ExpeditionId, FormationId, GameState, HeroId, GearSlot, GoodId, RecipeId, Result, TechId } from '../game/types';
 import { advanceVillage, STEP } from '../game/villageSim';
 import { layoutOf, Overlay, tileAt, tileX, tileY } from '../game/world';
 import { BattleRenderer } from '../render/battleRenderer';
@@ -28,6 +33,7 @@ import type { BattleView } from './battleUi';
 import { buildingPanel } from './buildingPanel';
 import { buildPanel } from './buildPanel';
 import { clansPanel } from './clansPanel';
+import { foePanel } from './foePanel';
 import { bindMap } from './controls';
 import { button, each, esc, price, render } from './html';
 import { dock, goalCard, raidCard, toolBar, topBar } from './hud';
@@ -47,6 +53,7 @@ const PANELS: Record<PanelId, { title: string; html: (p: Page) => string; wide?:
   almanac: { title: 'Guide', html: almanacPanel },
   settings: { title: 'Setup', html: settingsPanel },
   auto: { title: 'Auto', html: autoPanel },
+  foe: { title: 'Scout’s report', html: foePanel },
   building: { title: '', html: buildingPanel },
   villager: { title: '', html: villagerPanel },
 };
@@ -74,7 +81,11 @@ export class App {
   private untilSteward = STEWARD_EVERY;
   private stroke: { from: number; line: number[] } | null = null;
   private last = 0;
-  private starting: { colour: string } | null = null;
+  /** Set while a new clan is being named: first the choice of lessons, then the village. */
+  private starting: { step: 'welcome' | 'clan' | 'done'; colour: string; hero: HeroId } | null = null;
+  private lit: Element | null = null;
+  /** The captain is being steered by keys rather than a pointer. */
+  private keyed = false;
   private readonly held = new Set<string>();
   private readonly at = (id: string): HTMLElement => document.getElementById(id) as HTMLElement;
 
@@ -103,10 +114,14 @@ export class App {
     if (window.innerWidth < 760) this.view.goalOpen = false;
     if (window.innerWidth < 760) this.village.camera.zoom = 1.5;
     if (fresh) {
-      this.starting = { colour: state.clanColour };
-      this.paintStart();
-    }
+      this.openStart('welcome');
+    } else if (lessonOver(state)) this.openStart('done');
     this.paint();
+  }
+
+  private openStart(step: 'welcome' | 'clan' | 'done'): void {
+    this.starting = { step, colour: this.state.clanColour, hero: COMPANIONS[0] };
+    this.paintStart();
   }
 
   // -------------------------------------------------------------- input
@@ -149,23 +164,26 @@ export class App {
       stroke: (x, y, phase) => this.drawRoad(x, y, phase),
     });
 
+    this.bindField();
+
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || this.starting) return;
       const key = e.key.toLowerCase();
-      if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd'].includes(key) && !this.fight && !e.ctrlKey && !e.metaKey) {
+      if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd'].includes(key) && !e.ctrlKey && !e.metaKey) {
         // Arrow keys scroll a focused panel rather than the map.
         if (key.startsWith('arrow') && (e.target as Element).closest?.('#panel')) return;
         this.held.add(key);
         e.preventDefault();
         return;
       }
-      if (key === ' ' && !(e.target instanceof HTMLButtonElement)) {
+      if (key === 'enter' && this.fight?.battle.phase === 'deploy' && !(e.target instanceof HTMLButtonElement)) this.act('beginFight', '', '');
+      else if (key === ' ' && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         if (this.fight) this.act('battlePause', '', '');
         else this.act('speed', this.view.speed ? '0' : '1', '');
       } else if (key === '1' || key === '2' || key === '3') this.act(this.fight ? 'battleSpeed' : 'speed', key === '3' ? '4' : key, '');
-      else if (key === '+' || key === '=') village.zoomAt(1.25, innerWidth / 2, innerHeight / 2);
-      else if (key === '-') village.zoomAt(0.8, innerWidth / 2, innerHeight / 2);
+      else if (key === '+' || key === '=' || key === '-') (this.fight ? this.field : village).zoomAt(key === '-' ? 0.8 : 1.25, innerWidth / 2, innerHeight / 2);
+      else if (key === 'escape' && this.fight) { release(this.fight.battle); this.fight.pick = -1; }
       else if (key === 'escape' && !this.fight) this.act(this.view.tool.kind === 'none' ? 'close' : 'done', '', '');
       else return;
       this.paint();
@@ -388,6 +406,10 @@ export class App {
       case 'tribute': this.run(demandTribute(s, a), 'horn'); break;
       case 'pledge': this.run(askPledge(s, a), 'goal'); break;
       case 'march': this.beginBattle({ kind: 'conquest', clan: a }); break;
+      case 'foe': view.foe = a === 'raid' ? 'raid' : 'challenge'; this.open('foe'); break;
+      case 'challenge': if (s.challenge) this.beginBattle({ kind: 'challenge', clan: s.challenge.id }); break;
+      case 'welcomeHero': this.run(welcomeVisitor(s), 'goal'); break;
+      case 'refuseHero': this.state = { ...s, visitor: null }; audio.play('page'); break;
       case 'defend': if (s.raid) this.beginBattle({ kind: 'raid', clan: s.raid.clan }); break;
       case 'payRaid': this.run(payRaiders(s), 'coin'); break;
 
@@ -404,10 +426,16 @@ export class App {
       case 'import': view.saveText = ''; queueMicrotask(() => { const box = this.at('save-text') as HTMLTextAreaElement | null; if (box) { box.value = ''; box.focus(); } }); break;
       case 'copySave': this.copySave(); break;
       case 'readSave': if (this.sure('readSave')) this.readSave(); break;
-      case 'newPlus': if (ownedProvinces(s) === Object.keys(s.provinces).length && this.sure('newPlus')) this.replace(newGamePlus(s)); break;
-      case 'newGame': if (this.sure('newGame')) { this.replace(newGame(freshSeed())); this.starting = { colour: this.state.clanColour }; this.paintStart(); } break;
+      case 'newPlus': if (s.lesson === null && united(s) && this.sure('newPlus')) this.replace(newGamePlus(s)); break;
+      case 'newGame': if (this.sure('newGame')) { this.replace(newGame(freshSeed())); this.openStart('clan'); } break;
+      case 'lessons': this.save(); this.learn(); break;
+      case 'skipLesson': if (this.sure('skipLesson')) this.leaveLesson(); break;
 
       case 'startColour': if (this.starting) { this.starting.colour = a; this.paintStart(); } break;
+      case 'startHero': if (this.starting) { this.starting.hero = a as HeroId; this.paintStart(); } break;
+      case 'learn': this.learn(); break;
+      case 'straight': this.openStart('clan'); break;
+      case 'graduate': this.leaveLesson(); break;
       case 'begin': this.begin(); break;
       default: this.battleAct(name, a);
     }
@@ -419,13 +447,35 @@ export class App {
     switch (name) {
       case 'skill': if (!useSkill(f.battle, Number(a))) audio.play('deny'); break;
       case 'order': if (orderFormation(f.battle, a as FormationId)) { this.state = { ...this.state, formation: a as FormationId }; audio.play('horn'); } break;
-      case 'stance': f.battle.stance = a as 'advance' | 'hold'; audio.play('click'); break;
+      case 'pick':
+        f.pick = f.pick === Number(a) ? -1 : Number(a);
+        if (f.battle.lead >= 0 && f.pick !== f.battle.lead) release(f.battle);
+        audio.play('click');
+        break;
+      case 'stance': if (orderStance(f.battle, f.pick, a as 'charge' | 'hold')) audio.play('horn'); break;
+      case 'lead':
+        if (Number(a) < 0) release(f.battle);
+        else if (takeLead(f.battle, Number(a))) { this.field.follow(); audio.play('skill'); }
+        else this.toast('That captain cannot lead now.', 'bad');
+        break;
+      case 'beginFight': beginFight(f.battle); this.field.follow(); break;
+      case 'callOff': this.closeFight(); break;
+      case 'recentre': this.field.follow(); break;
       case 'auto': f.battle.autoSkills = !f.battle.autoSkills; this.state = { ...this.state, settings: { ...this.state.settings, autoSkills: f.battle.autoSkills } }; break;
       case 'battleSpeed': f.speed = Number(a); f.paused = false; break;
       case 'battlePause': f.paused = !f.paused; break;
       case 'retreat': if (f.sure) retreat(f.battle); else { f.sure = true; setTimeout(() => { f.sure = false; }, 4000); } break;
-      case 'leaveBattle': this.fight = null; this.at('war').hidden = true; audio.setMood('village'); this.view.panel = f.cause.kind === 'conquest' ? 'clans' : null; this.save(); break;
+      case 'leaveBattle': this.closeFight(); this.save(); break;
     }
+  }
+
+  private closeFight(): void {
+    const kind = this.fight?.cause.kind;
+    this.fight = null;
+    this.held.clear();
+    this.at('war').hidden = true;
+    audio.setMood('village');
+    this.view.panel = kind === 'conquest' ? 'clans' : null;
   }
 
   private toggle(key: keyof GameState['settings']): void {
@@ -478,6 +528,7 @@ export class App {
     const s = draftOf(this.state);
     s.clanName = name;
     s.clanColour = this.starting.colour;
+    joinHero(s, this.starting.hero);
     this.state = this.before = s;
     this.starting = null;
     render(this.at('start'), '');
@@ -489,15 +540,108 @@ export class App {
 
   private beginBattle(cause: BattleCause): void {
     if (!musterable(this.state).length) { this.toast('Muster a squad first.', 'bad'); return; }
-    const battle = startBattle(battleFor(this.state, cause), this.state.settings.autoSkills);
-    this.fight = { battle, cause, speed: 1, paused: false, sure: false, spoils: null };
+    const battle = deployBattle(battleFor(this.state, cause), this.state.settings.autoSkills);
+    this.fight = { battle, cause, speed: 1, paused: false, sure: false, spoils: null, pick: -1, to: null, foe: -1, wandering: false };
     this.owedBattle = 0;
     this.field.reset();
     this.at('war').hidden = false;
     audio.setMood('battle');
   }
 
+  /** Hands on the battlefield: drag captains, give orders, look around, or steer the one you lead. */
+  private bindField(): void {
+    const { field } = this;
+    let start = { x: 0, y: 0 };
+    let slid = false;
+    let steering = false;
+    const steerTo = (f: BattleView, x: number, y: number): void => {
+      const { battle: b } = f;
+      const hero = b.units.find((u) => u.squad === b.lead && u.hero);
+      if (!hero) return;
+      const to = field.toField(x, y);
+      const dx = to.x - hero.x, dy = to.y - hero.y, d = Math.hypot(dx, dy);
+      const push = Math.min(1, d / 60);
+      b.steer = d < 10 ? { x: 0, y: 0 } : { x: (dx / d) * push, y: (dy / d) * push };
+    };
+    /** Send the chosen squad to a point, or at the enemy standing there. */
+    const send = (f: BattleView, x: number, y: number, touch: boolean): void => {
+      const at = field.squadAt(f.battle, x, y, touch);
+      const done = f.battle.phase === 'fight' && at >= 0 && f.battle.squads[at].side === 1
+        ? orderAttack(f.battle, f.pick, at) : (({ x: fx, y: fy }) => orderMove(f.battle, f.pick, fx, fy))(field.toField(x, y));
+      if (done) audio.play('click');
+    };
+    bindMap(field.canvas, {
+      pan: (dx, dy) => field.pan(dx, dy),
+      zoom: (k, x, y) => field.zoomAt(k, x, y),
+      hover: (x, y) => { if (this.fight) this.fight.foe = this.enemyAt(x, y); },
+      leave: () => { if (this.fight) this.fight.foe = -1; },
+      putDown: () => {
+        const f = this.fight;
+        if (!f) return false;
+        release(f.battle);
+        f.pick = -1;
+        this.paint();
+        return true;
+      },
+      tap: (x, y, touch) => {
+        const f = this.fight;
+        audio.unlock();
+        if (!f || f.battle.outcome || f.pick < 0) return;
+        send(f, x, y, touch);
+        this.paint();
+      },
+      drawing: (x, y, touch) => {
+        const f = this.fight;
+        if (!f || f.battle.outcome) return false;
+        steering = f.battle.lead >= 0;
+        if (steering) return true;
+        const at = field.squadAt(f.battle, x, y, touch);
+        if (at < 0 || f.battle.squads[at].side !== 0) return false;
+        f.pick = at;
+        return true;
+      },
+      stroke: (x, y, phase) => {
+        const f = this.fight;
+        if (!f) return;
+        if (steering) {
+          if (phase === 'end' || phase === 'cancel') f.battle.steer = { x: 0, y: 0 };
+          else steerTo(f, x, y);
+          return;
+        }
+        if (phase === 'start') { start = { x, y }; slid = false; }
+        slid ||= Math.hypot(x - start.x, y - start.y) > 12;
+        if (phase === 'move' && slid) {
+          const to = field.toField(x, y);
+          f.foe = this.enemyAt(x, y);
+          f.to = { x: Math.max(60, f.battle.phase === 'deploy' ? Math.min(DEPLOY_X, to.x) : to.x), y: Math.max(24, Math.min(FIELD_D - 24, to.y)) };
+        }
+        if (phase === 'end' && slid) send(f, x, y, false);
+        if (phase === 'end' || phase === 'cancel') f.to = null;
+        audio.unlock();
+        this.paint();
+      },
+    });
+  }
+
+  private enemyAt(x: number, y: number): number {
+    const f = this.fight;
+    const at = f && f.battle.phase === 'fight' ? this.field.squadAt(f.battle, x, y, false) : -1;
+    return at >= 0 && f?.battle.squads[at].side === 1 ? at : -1;
+  }
+
+  /** WASD walks the captain in hand, or slides the view when there is none. */
+  private steerField(f: BattleView, dt: number): void {
+    const h = (k: string, w: string): number => (this.held.has(k) || this.held.has(w) ? 1 : 0);
+    const x = h('arrowright', 'd') - h('arrowleft', 'a'), y = h('arrowdown', 's') - h('arrowup', 'w');
+    if (f.battle.lead >= 0) {
+      if (x || y) { f.battle.steer = { x, y }; this.keyed = true; }
+      else if (this.keyed) { f.battle.steer = { x: 0, y: 0 }; this.keyed = false; }
+    } else if (x || y) this.field.pan(-x * 620 * dt, -y * 620 * dt);
+  }
+
   private stepFight(f: BattleView, dt: number, now: number): void {
+    this.steerField(f, dt);
+    f.wandering = this.field.wandering;
     if (!f.paused && !f.battle.outcome) {
       this.owedBattle = Math.min(CATCH_UP * f.speed, this.owedBattle + dt * f.speed);
       while (this.owedBattle >= BATTLE_STEP && !f.battle.outcome) {
@@ -532,7 +676,7 @@ export class App {
     this.untilPaint -= dt;
     if (this.fight) {
       this.stepFight(this.fight, dt, now);
-      this.field.draw(this.fight.battle, seasonOf(this.state.day), now, dt, this.owedBattle / BATTLE_STEP, this.at('war-orders').offsetHeight, this.at('war-top').offsetHeight);
+      this.field.draw(this.fight.battle, seasonOf(this.state.day), now, dt, this.owedBattle / BATTLE_STEP, this.at('war-orders').offsetHeight, this.at('war-top').offsetHeight, { squad: this.fight.pick, to: this.fight.to, foe: this.fight.foe });
       if (this.untilPaint <= 0) this.paint();
       return;
     }
@@ -613,10 +757,55 @@ export class App {
       this.at('hud').classList.toggle('covered', !!def.wide);
       (panel.querySelector('h2') as HTMLElement).textContent = title;
       (panel.querySelector('.back') as HTMLElement).hidden = !v.trail.length || (v.panel !== 'building' && v.panel !== 'villager');
-      render(this.at('body'), def.html(page));
+      const step = def.wide ? lessonStep(s) : null;
+      render(this.at('body'), `${step ? `<p class="lessonline"><b>${esc(step.title)}.</b> ${esc(step.text)}</p>` : ''}${def.html(page)}`);
     }
     else this.at('hud').classList.remove('covered');
     this.paintTool();
+    this.teach();
+  }
+
+  // -------------------------------------------------------------- lessons
+
+  private learn(): void {
+    this.starting = null;
+    render(this.at('start'), '');
+    this.replace(newLesson(this.state.clanName, this.state.clanColour));
+    audio.play('bell');
+  }
+
+  /** Back to the real village if there is one, otherwise on to founding it. */
+  private leaveLesson(): void {
+    dropLesson();
+    let kept: GameState | null = null;
+    try { kept = loadLocal(); } catch { /* main.ts has already set a broken save aside. */ }
+    const { settings, clanName, clanColour } = this.state;
+    this.starting = null;
+    render(this.at('start'), '');
+    if (kept) this.replace(kept);
+    else {
+      this.starting = { step: 'clan', colour: clanColour, hero: COMPANIONS[0] };
+      this.replace({ ...newGame(freshSeed(), clanName, clanColour), settings });
+      this.paintStart();
+    }
+  }
+
+  /** Move the lessons on, and light up the next thing to press. */
+  private teach(): void {
+    const { view } = this;
+    const next = advanceLesson(this.state, view);
+    if (next) {
+      this.state = next;
+      audio.play('goal');
+      this.untilPaint = 0;
+      if (lessonOver(next)) this.openStart('done');
+    }
+    const step = this.starting ? null : lessonStep(this.state);
+    const visible = (sel: string): Element | undefined => [...this.root.querySelectorAll(sel)].find((el) => el.getClientRects().length > 0);
+    const el = (typeof step?.point === 'function' ? step.point(this.state) : step?.point)?.map(visible).find((x) => x) ?? null;
+    if (el !== this.lit) this.lit?.classList.remove('point');
+    el?.classList.add('point');
+    this.lit = el;
   }
 
   private roadCost(line: number[]): number {
@@ -645,11 +834,27 @@ export class App {
   private paintStart(): void {
     const st = this.starting;
     if (!st) return;
-    render(this.at('start'), `<div class="sheet" role="dialog" aria-label="New village"><h2>Shogun Hamlet</h2>
+    if (st.step === 'welcome') {
+      render(this.at('start'), `<div class="sheet" role="dialog" aria-label="Welcome"><h2>Shogun Hamlet</h2>
+        <p>Raise a village, train its captains, and unite the islands.</p>
+        <p>First time? An old steward will show you everything, from rice to war to peace, on a small island with three provinces. It does not take long.</p>
+        ${button('learn', 'Show me how', { cls: 'btn main' })}${button('straight', 'I know the way')}</div>`);
+      return;
+    }
+    if (st.step === 'done') {
+      render(this.at('start'), `<div class="sheet" role="dialog" aria-label="Lessons finished"><h2>Congratulations!</h2>
+        <p>Three provinces fly your banner: two won in battle, one won with kindness. You can farm, build, trade, study, arm your people, and choose between war and peace.</p>
+        <p>The old steward bows and hands you the seal. From here on, the village is yours alone.</p>
+        ${button('graduate', 'Stand on my own', { cls: 'btn main' })}</div>`);
+      return;
+    }
+    render(this.at('start'), `<div class="sheet" role="dialog" aria-label="New village"><h2>Your own village</h2>
       <p>Five villagers, a cart of rice, and a letter that says this bend of the river is yours. Make it a town. Then unite the islands.</p>
-      <h3><label for="start-name">Name your clan</label></h3><input id="start-name" maxlength="16" value="Hinata" autocomplete="off">
+      <h3><label for="start-name">Name your clan</label></h3><input id="start-name" maxlength="16" value="${esc(this.state.clanName)}" autocomplete="off">
       <h3>Choose your colour</h3>
       <div class="chips">${each(CLAN_COLOURS, (c, i) => button('startColour', `<i class="swatch" style="background:${c}"></i>`, { a: c, cls: 'chip', on: c === st.colour, label: `Colour ${i + 1}` }))}</div>
+      <h3>Who travels with you?</h3>
+      <div class="heroes">${each(COMPANIONS, (h) => button('startHero', `<b>${esc(HEROES[h].name)}</b><small>${esc(HEROES[h].title)}</small><small class="ok">${esc(giftText(h, 1))}</small><small class="warn">${esc(HEROES[h].flaw.say)}</small>`, { a: h, cls: 'chip', on: h === st.hero }))}</div>
       ${button('begin', 'Begin', { cls: 'btn main' })}</div>`);
   }
 

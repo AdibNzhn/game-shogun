@@ -1,6 +1,8 @@
 import { gearLock, settlerCost, trainCaptain, trainCaptains } from '../game/commands';
 import { armyPower, maxSquads, musterable } from '../game/campaign';
 import { BUILDINGS, GEAR, GEAR_IDS, GOOD_IDS, SKILLS, TRAITS, UNITS } from '../game/data';
+import { giftText, giftTier, HEROES, TIER_LEVELS } from '../game/heroes';
+import { beatenBy } from '../game/scouting';
 import { bedCount } from '../game/rules';
 import { honours, ranking, RANKING_IDS, RANKINGS } from '../game/rankings';
 import type { GameState, GearDef, GearSlot, StatId, Villager } from '../game/types';
@@ -8,6 +10,7 @@ import { carryLimit, GEAR_SLOTS, heroSpecOf, squadPower, unitClassOf, xpToNext }
 import { villagerLook } from '../render/villageRenderer';
 import { giftLine, STAT_NAMES } from './buildingPanel';
 import { button, each, esc, good, icon, many, meter, num, price, tabs, when } from './html';
+import { kindName } from './scoutUi';
 import { picture } from './view';
 import type { Page } from './view';
 
@@ -45,6 +48,7 @@ export function gearFacts(g: GearDef): string {
   if (g.antiCavalry) out.push(`${pct(g.antiCavalry)} against cavalry`);
   if (g.morale) out.push(`+${g.morale} morale`);
   if (g.loot) out.push(`${pct(g.loot)} finds`);
+  if (g.beast) out.push('fights beside its owner');
   return out.join(', ');
 }
 
@@ -63,7 +67,7 @@ export function peoplePanel(p: Page): string {
         const all = trainCaptains(s);
         return button('trainAll', `${icon('renown')}Send captains to the dojo`, { off: all.ok ? null : all.why });
       })}
-      <div class="cards">${each(list.slice(0, v.shown), (o) => button('villager', `<span class="pic">${face(p, o, 1.5)}</span><span class="txt"><b>${esc(o.name)}${o.squad ? icon('renown', 'Captain') : ''}</b><small>Level ${o.level}. ${doing(s, o)}</small>${meter(o.stamina / 100, o.stamina < 25 ? 'red' : 'green', `Stamina ${Math.round(o.stamina)}`)}</span>`, { a: o.id, cls: 'card' }))}</div>
+      <div class="cards">${each(list.slice(0, v.shown), (o) => button('villager', `<span class="pic">${face(p, o, 1.5)}</span><span class="txt"><b>${esc(o.name)}${o.hero ? '<i class="star" title="Hero">★</i>' : ''}${o.squad ? icon('renown', 'Captain') : ''}</b><small>Level ${o.level}. ${doing(s, o)}</small>${meter(o.stamina / 100, o.stamina < 25 ? 'red' : 'green', `Stamina ${Math.round(o.stamina)}`)}</span>`, { a: o.id, cls: `card${o.squad ? ' cap' : ''}` }))}</div>
       ${when(!list.length, () => `<p class="hint">${v.peopleTab === 'free' ? 'Everyone has a post. Free villagers carry goods between buildings, so keep a few.' : 'No captains yet. Open a villager and give them a squad.'}</p>`)}
       ${when(list.length > v.shown, () => button('more', `Show more (${list.length - v.shown} left)`))}`}`;
 }
@@ -91,6 +95,33 @@ function gearStore({ s }: Page): string {
     })}</ul>`)}`;
 }
 
+/** A hero's gift, how far it has come, and the flaw that comes with it. */
+function heroNote(o: Villager): string {
+  const id = o.hero as NonNullable<Villager['hero']>;
+  const def = HEROES[id];
+  const tier = giftTier(o.level);
+  const next = TIER_LEVELS[tier];
+  return `<p class="lv">★ ${esc(def.title)}</p><p class="hint">${esc(def.story)}</p>
+    <ul class="gifts"><li class="up"><b>${esc(def.gift.name)}</b> ${esc(giftText(id, o.level))}<small>Tier ${tier} of ${TIER_LEVELS.length}.${next ? ` At level ${next}: ${esc(giftText(id, next))}` : ' It can grow no further.'}</small></li>
+    <li class="down"><b>${esc(def.flaw.name)}</b> ${esc(def.flaw.say)}</li></ul>
+    <p class="hint">Leads ${UNITS[def.suits].name.toLowerCase()} best.</p>`;
+}
+
+const JOBS: Record<StatId, string> = { might: 'fields, timber and mines', agility: 'walking and journeys', wit: 'shops and the study hall', craft: 'workshops' };
+/** What anyone else is best and worst at. */
+function plainNote(o: Villager): string {
+  const order = (Object.keys(STAT_NAMES) as StatId[]).sort((a, b) => o.stats[b] - o.stats[a]);
+  const [top] = order;
+  const low = order[order.length - 1];
+  return `<ul class="gifts"><li class="up"><b>${STAT_NAMES[top]}</b> Best at ${JOBS[top]}.</li><li class="down"><b>${STAT_NAMES[low]}</b> Weakest at ${JOBS[low]}.</li></ul>`;
+}
+
+function matchNote(cls: ReturnType<typeof unitClassOf>): string {
+  const good = (Object.keys(UNITS[cls].beats) as (keyof typeof UNITS)[]).map(kindName);
+  const bad = beatenBy(cls).map(kindName);
+  return `<ul class="gifts"><li class="up">Beats ${good.join(', ').toLowerCase()}.</li><li class="down">Weak to ${bad.join(', ').toLowerCase() || 'nobody in particular'}.</li></ul>`;
+}
+
 export function villagerPanel(p: Page): string {
   const { s, v, art } = p;
   const o = s.villagers.find((x) => x.id === v.villager);
@@ -110,6 +141,7 @@ export function villagerPanel(p: Page): string {
       <label>Experience ${Math.floor(o.xp)} of ${next}</label>${meter(o.xp / next, 'gold')}
       <label>Stamina ${Math.round(o.stamina)}</label>${meter(o.stamina / 100, o.stamina < 25 ? 'red' : 'green')}
     </div></div>
+    ${o.hero ? heroNote(o) : plainNote(o)}
     <ul class="traits">${each(o.traits, (t) => `<li><b>${esc(TRAITS[t].name)}</b><small>${esc(TRAITS[t].note)}</small></li>`)}</ul>
     ${when(best.length, () => `<div class="honours">${each(best, (h) => button('honour', `<b class="place p${h.place}">${h.place}</b>${RANKINGS[h.id].name}`, { a: h.id, cls: 'chip', label: `Number ${h.place}, ${RANKINGS[h.id].name}` }))}</div>`)}
     <div class="stats">${each(Object.keys(STAT_NAMES) as StatId[], (k) => `<div><span>${STAT_NAMES[k]}</span><b>${o.stats[k]}</b>${meter(o.stats[k] / 40, 'blue')}</div>`)}</div>
@@ -118,7 +150,7 @@ export function villagerPanel(p: Page): string {
     ${button('train', `${icon('renown')}Train at the dojo`, { a: o.id, off: training.ok ? null : training.why })}
 
     <h3>Gear</h3>
-    <div class="slots">${each(GEAR_SLOTS, (k) => button('slot', `<small>${SLOT_NAMES[k]}</small><b>${o.gear[k] ? esc(GEAR[o.gear[k] as string].name) : 'Empty'}</b>`, { a: k, cls: 'slot', on: slot === k }))}</div>
+    <div class="slots">${each(GEAR_SLOTS, (k) => button('slot', `<small>${SLOT_NAMES[k]}</small><b>${o.gear[k] ? esc(GEAR[o.gear[k] as string].name) : 'Empty'}</b>`, { a: k, cls: `slot${o.gear[k] ? '' : ' empty'}`, on: slot === k }))}</div>
     ${when(slot, () => {
       const k = slot as GearSlot;
       const spare = GEAR_IDS.filter((id) => GEAR[id].slot === k && s.gear[id] > 0);
@@ -129,6 +161,7 @@ export function villagerPanel(p: Page): string {
 
     <h3>In battle</h3>
     <p>${esc(UNITS[cls].name)}, strength ${squadPower(hero)}, with ${many(hero.troops, 'soldier')}. <b>${esc(SKILLS[UNITS[cls].skill].name)}:</b> ${esc(SKILLS[UNITS[cls].skill].note)}</p>
+    ${matchNote(cls)}
     ${button('squad', o.squad ? 'Leads a squad' : 'Lead a squad', { a: o.id, cls: 'btn toggle', on: o.squad })}
 
     <h3>Gifts <small>three of anything; ${many(o.gifts, 'gift')} so far</small></h3>

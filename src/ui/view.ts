@@ -3,10 +3,10 @@ import type { BuildingId, ExpeditionId, GameState, GearSlot, TechId } from '../g
 import type { RankingId } from '../game/rankings';
 import type { Sprite, SpriteAtlas } from '../render/spriteAtlas';
 
-export type PanelId = 'build' | 'people' | 'trade' | 'study' | 'journeys' | 'clans' | 'almanac' | 'settings' | 'auto' | 'building' | 'villager';
+export type PanelId = 'build' | 'people' | 'trade' | 'study' | 'journeys' | 'clans' | 'almanac' | 'settings' | 'auto' | 'foe' | 'building' | 'villager';
 export type Tool = { kind: 'none' } | { kind: 'build'; id: BuildingId } | { kind: 'road' } | { kind: 'clear' };
 export type BuildTab = 'farm' | 'work' | 'shop' | 'town' | 'garden';
-export type AlmanacTab = 'goods' | 'combos' | 'war' | 'gear' | 'chronicle' | 'guide';
+export type AlmanacTab = 'goods' | 'combos' | 'war' | 'heroes' | 'gear' | 'chronicle' | 'guide';
 
 /** A panel to go back to, as it was left. */
 export interface Step { panel: PanelId; id: number | null; scroll: number }
@@ -25,6 +25,8 @@ export interface View {
   almanacTab: AlmanacTab;
   tech: TechId | null;
   clan: string | null;
+  /** Whose report the foe panel shows. */
+  foe: 'raid' | 'challenge';
   site: ExpeditionId | null;
   party: number[];
   slot: GearSlot | null;
@@ -41,7 +43,7 @@ export interface View {
 
 export const newView = (): View => ({
   panel: null, trail: [], tool: { kind: 'none' }, building: null, villager: null, buildTab: 'farm', peopleTab: 'all', rankBy: 'strength', shown: 40, almanacTab: 'guide',
-  tech: null, clan: null, site: null, party: [], slot: null, sure: null, saveText: null, news: [], goalOpen: true, speed: 1, canSave: true,
+  tech: null, clan: null, foe: 'challenge', site: null, party: [], slot: null, sure: null, saveText: null, news: [], goalOpen: true, speed: 1, canSave: true,
 });
 
 export interface Page {
