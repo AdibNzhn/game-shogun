@@ -5,6 +5,8 @@ export interface MapHandlers {
   hover(x: number, y: number): void;
   leave(): void;
   tap(x: number, y: number, touch: boolean): void;
+  /** Right click. False when there was no tool to put down, so the click counts as a tap. */
+  putDown(): boolean;
   /** True while a drag should draw instead of pan. */
   drawing(): boolean;
   stroke(x: number, y: number, phase: 'start' | 'move' | 'end' | 'cancel'): void;
@@ -17,6 +19,7 @@ export function bindMap(canvas: HTMLCanvasElement, on: MapHandlers): void {
   let start = { x: 0, y: 0 };
   let moved = false;
   let stroke = false;
+  let second = false;
   let pinch = 0;
   const at = (e: { clientX: number; clientY: number }): { x: number; y: number } => {
     const r = canvas.getBoundingClientRect();
@@ -41,7 +44,9 @@ export function bindMap(canvas: HTMLCanvasElement, on: MapHandlers): void {
     }
     start = p;
     moved = false;
-    stroke = on.drawing() && e.button === 0;
+    // Control-click is the right click of a one-button Mac mouse.
+    second = e.pointerType === 'mouse' && (e.button === 2 || (e.button === 0 && e.ctrlKey));
+    stroke = on.drawing() && e.button === 0 && !second;
     if (stroke) on.stroke(p.x, p.y, 'start');
   });
 
@@ -73,7 +78,7 @@ export function bindMap(canvas: HTMLCanvasElement, on: MapHandlers): void {
     if (down.size) return;
     pinch = 0;
     if (stroke) on.stroke(p.x, p.y, cancelled ? 'cancel' : 'end');
-    else if (!moved && !cancelled) on.tap(p.x, p.y, e.pointerType !== 'mouse');
+    else if (!moved && !cancelled && !(second && on.putDown())) on.tap(p.x, p.y, e.pointerType !== 'mouse');
     stroke = false;
   };
   canvas.addEventListener('pointerup', (e) => up(e, false));

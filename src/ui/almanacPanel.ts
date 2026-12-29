@@ -23,7 +23,8 @@ const guide = (): string => `
   <h3>Winter</h3><p>Rice, soybeans and tea barely grow in the snow. Lay in rice during autumn, or plant buckwheat.</p>
   <h3>War</h3><p>Any villager can lead a squad; the weapon decides which kind. Spears stop cavalry, cavalry catches archers and gunners, swords cut down spears. Gifts and truces keep neighbours from raiding.</p>
   <h3>The long view</h3><p>The chronicle is judged at the end of year ${FINAL_YEAR}, but the village goes on. Unite every province to open the next cycle, where rivals are stronger and your two best villagers come with you.</p>
-  <h3>Keys</h3><p>Arrow keys or WASD move the view, plus and minus zoom, Space pauses, 1 to 3 set the speed, Escape puts the tool away.</p>`;
+  <h3>Keys</h3><p>Arrow keys or WASD move the view, plus and minus zoom, Space pauses, 1 to 3 set the speed, Escape puts the tool away.</p>
+  <h3>Mouse</h3><p>Left click builds or selects. Right click puts the tool away and goes back to the plain map. Drag to move the view.</p>`;
 
 const goods = (): string => `<ul class="rows">${each(GOOD_IDS, (g) => {
   const recipe = RECIPE_IDS.find((r) => RECIPES[r].output === g);

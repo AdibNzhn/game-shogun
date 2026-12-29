@@ -134,6 +134,11 @@ export class App {
       hover: (x, y) => this.hover(x, y),
       leave: () => { if (this.view.tool.kind !== 'build') { this.seen.hover = -1; this.seen.hoverPlot = -1; } },
       tap: (x, y, touch) => this.tap(x, y, touch),
+      putDown: () => {
+        if (this.view.tool.kind === 'none') return false;
+        this.act('putDown', '', '');
+        return true;
+      },
       drawing: () => this.view.tool.kind === 'road',
       stroke: (x, y, phase) => this.drawRoad(x, y, phase),
     });
@@ -303,6 +308,7 @@ export class App {
       case 'confirmPlace':
         if (view.tool.kind === 'build' && this.seen.hover >= 0) this.run(build(s, view.tool.id, tileX(this.seen.hover), tileY(this.seen.hover)), 'build');
         break;
+      case 'putDown': view.tool = { kind: 'none' }; this.stroke = null; view.panel = null; break;
       case 'done': view.tool = { kind: 'none' }; this.stroke = null; view.panel = 'build'; break;
 
       case 'assign': this.run(assign(s, id, b === '' ? null : Number(b))); break;

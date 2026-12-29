@@ -301,3 +301,6 @@ input, textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 2px 
   .squad { min-height: 60px; }
 }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* Mouse advice is no use to fingers. */
+@media not all and (hover: hover) and (pointer: fine) { .mouse { display: none; } }
