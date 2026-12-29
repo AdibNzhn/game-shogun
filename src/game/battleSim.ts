@@ -8,6 +8,7 @@
  */
 import { FORMATION_EDGE, FORMATIONS, SKILLS, UNITS } from './data';
 import { fieldOdds } from './fieldEffects';
+import { dressOf } from './villagers';
 import type { FieldOdds } from './fieldEffects';
 import { rand, randRange } from './rng';
 import type {
@@ -80,9 +81,9 @@ export function formationSpots(formation: FormationId, classes: UnitClass[]): { 
 const ROWS: Record<FormationId, number> = { arrowhead: 5, craneWing: 7, stoneWall: 6, looseLeaves: 5 };
 
 /** A soldier's place behind (x, negative) and beside (y) the captain, who is number 0. */
-export function slotOf(formation: FormationId, n: number): { x: number; y: number } {
+export function slotOf(formation: FormationId, n: number, big = false): { x: number; y: number } {
   if (n === 0) return { x: 12, y: 0 };
-  const gap = formation === 'looseLeaves' ? 22 : formation === 'stoneWall' ? 13.5 : 16;
+  const gap = (formation === 'looseLeaves' ? 22 : formation === 'stoneWall' ? 13.5 : 16) * (big ? 2 : 1);
   if (formation === 'arrowhead') {
     // A wedge: one behind the captain, then two, then three, up to five abreast.
     let row = 1;
@@ -122,7 +123,7 @@ function addSquads(b: Battle, side: 0 | 1, heroes: HeroSpec[], formation: Format
       skill: u.skill, skillPower: 1 + h.level * 0.02 + h.might * 0.01, skillReady: SKILLS[u.skill].cooldown * 0.4, skillActive: 0,
       morale: Math.min(130, 80 + h.morale), size, alive: size, routed: false,
       flanking: isWing(h.cls) ? (spots[i].y < GATE_Y ? -1 : 1) : 0,
-      look: { armour: h.armour, mount: h.mount }, perks,
+      look: { armour: h.armour, mount: h.mount, dress: dressOf(h) }, perks,
       postX: side === 0 ? spots[i].x : FIELD_W - spots[i].x, postY: spots[i].y, order: { kind: 'charge' },
     });
     for (let n = 0; n < size; n++) {
@@ -139,7 +140,7 @@ function addSquads(b: Battle, side: 0 | 1, heroes: HeroSpec[], formation: Format
         range: kind.range * (isRanged(cls) ? 1 + (perks.reach ?? 0) : 1),
         speed: kind.speed * (1 + h.speed * (isWing(h.cls) ? 0.4 : 0.2)) * (1 + (perks.pace ?? 0)) * randRange(b, 0.93, 1.07),
         reload: kind.reload * (1 - Math.min(0.6, perks.reload ?? 0)), cooldown: rand(b) * kind.reload * 0.6, antiCavalry: pet ? 0 : h.antiCavalry,
-        target: -1, state: 'march', sinceAct: 9, sinceHurt: 9, onWall: false, charged: false,
+        target: -1, state: 'march', sinceAct: 9, sinceHurt: 9, onWall: false, charged: false, big: h.mount === 'gajah' && !pet,
       });
     }
     fallIn(b, b.squads[id], true);
@@ -154,7 +155,7 @@ function fallIn(b: Battle, s: BattleSquad, now = false): void {
   let n = 0;
   for (const u of b.units) {
     if (u.squad !== s.id || u.state === 'dead' || u.state === 'gone') continue;
-    const slot = slotOf(formation, n++);
+    const slot = slotOf(formation, n++, u.big);
     u.homeX = s.postX + slot.x * ahead + randRange(b, -loose, loose);
     u.homeY = clamp(s.postY + slot.y + randRange(b, -loose, loose), 5, FIELD_D - 5);
     if (now) {
@@ -723,14 +724,15 @@ function leave(b: Battle, u: BattleUnit): void {
 /** Nudge friends apart so ranks stay readable. Sorted by x, so each soldier meets only neighbours. */
 function separate(b: Battle): void {
   const list = b.units.filter((u) => active(u) && !u.onWall).sort((p, q) => p.x - q.x || p.id - q.id);
+  const herd = list.some((u) => u.big);
   for (let i = 0; i < list.length; i++) {
     const a = list[i];
     for (let j = i + 1; j < list.length; j++) {
       const c = list[j];
       const dx = c.x - a.x;
       // Pushing shifts people slightly out of order, hence the margin.
-      if (dx > 24) break;
-      const need = a.side === c.side ? 16 : 20;
+      if (dx > (herd ? 38 : 24)) break;
+      const need = (a.side === c.side ? 16 : 20) + (a.big ? 9 : 0) + (c.big ? 9 : 0);
       if (dx > need || dx < -need) continue;
       const dy = (c.y - a.y) * 1.5;
       const d2 = dx * dx + dy * dy;

@@ -46,7 +46,7 @@ export function newVillager(state: GameState, homeId: number, x: number, y: numb
 export function newProvinces(): Record<string, ProvinceState> {
   const out: Record<string, ProvinceState> = {};
   for (const id of CLAN_IDS) {
-    out[id] = { owned: false, relation: Math.round(10 - CLANS[id].temper * 50), tribute: 0, gifted: -99, truceUntil: 0, weakened: 0 };
+    out[id] = { owned: false, relation: Math.round(10 - CLANS[id].temper * 50), tribute: 0, gifted: -99, truceUntil: 0, weakened: 0, sent: false };
   }
   return out;
 }

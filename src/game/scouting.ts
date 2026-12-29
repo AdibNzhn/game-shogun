@@ -59,7 +59,7 @@ export function scout(state: GameState, cause: BattleCause): ScoutReport {
       for (const h of wave) {
         const row = rows.get(h.cls) ?? { cls: h.cls, squads: 0, men: 0, level: 0 };
         row.squads++;
-        row.men += h.troops + 1;
+        row.men += Math.max(2, Math.round(h.troops * (1 + (h.perks.men ?? 0)))) + 1;
         row.level = Math.max(row.level, h.level);
         rows.set(h.cls, row);
       }
@@ -68,6 +68,7 @@ export function scout(state: GameState, cause: BattleCause): ScoutReport {
     bring: UNIT_CLASSES.filter((u) => worth(u) > 0.05).sort((a, b) => worth(b) - worth(a)).slice(0, 3),
     formation: formationAgainst(foe.formation),
     mine: heroes.map((hero) => ({ hero, good: kinds.filter((k) => meet(hero.cls, k) > 1), bad: kinds.filter((k) => meet(k, hero.cls) > 1) })),
-    odds: weight(heroes, everyone, foe, state.formation, foe.formation) / Math.max(1, hardest),
+    // Defenders shoot from the wall, and the same army has to break every gate, so a siege asks for more than its hardest wave.
+    odds: weight(heroes, everyone, foe, state.formation, foe.formation) / Math.max(1, hardest) / (foe.walls ? 0.92 + foe.walls * 0.16 : 1),
   };
 }

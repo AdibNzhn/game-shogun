@@ -106,7 +106,7 @@ export function challengeReward(s: GameState, id: ChallengeId): { coins: number;
   } else if (first && def.hero && !s.villagers.some((v) => v.hero === def.hero)) {
     joinHero(s, def.hero);
     lines.push(`${HEROES[def.hero].name} ${HEROES[def.hero].title} asks to join you.`);
-  } else if (rand(s) < 0.5) finds.push(pick(s, GEAR_IDS.filter((g) => !GEAR[g].forged && GEAR[g].cost.coins <= 400 + level * 90)));
+  } else if (rand(s) < 0.5) finds.push(pick(s, GEAR_IDS.filter((g) => !GEAR[g].forged && !GEAR[g].land && GEAR[g].cost.coins <= 400 + level * 90)));
   for (const g of finds) s.gear[g] = (s.gear[g] ?? 0) + 1;
   return { coins: 60 + level * 45, renown: 8 + level * 3, finds, lines };
 }
@@ -121,9 +121,13 @@ export function joinHero(s: GameState, hero: keyof typeof HEROES): number {
   return v.id;
 }
 
-/** Heroes bring the plainest weapon of their trade. */
+/** Heroes bring the plainest weapon of their trade, or gear of their own. */
 export function arm(v: Villager): void {
-  const { suits } = HEROES[v.hero as HeroId];
+  const { suits, brings } = HEROES[v.hero as HeroId];
+  if (brings) {
+    v.gear = { ...v.gear, ...brings };
+    return;
+  }
   const cheapest = (test: (g: GearDef) => boolean): string | null => GEAR_IDS.filter((g) => GEAR[g].forged && test(GEAR[g])).sort((a, b) => GEAR[a].cost.coins - GEAR[b].cost.coins)[0] ?? null;
   v.gear.weapon = cheapest((g) => g.unit === (suits === 'cavalry' ? 'militia' : suits));
   if (suits === 'cavalry') v.gear.mount = cheapest((g) => g.slot === 'mount' && !!g.attack);

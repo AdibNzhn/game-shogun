@@ -14,7 +14,7 @@ import type {
   Building, BuildingLinks, GameState, GoodId, GoodsMap, Layout, RecipeId, SeasonId, SimEvent, Task, Traveller, Villager, Walker,
 } from './types';
 import {
-  carryLimit, farmPower, insightPower, saleBonus, techSum, tiring, walkSpeed, workPower, xpToNext,
+  carryLimit, farmPower, insightPower, MAX_LEVEL, saleBonus, techSum, tiring, walkSpeed, workPower, xpToNext,
 } from './villagers';
 import { layoutOf, tileAt, tileX, tileY, WORLD } from './world';
 
@@ -271,7 +271,7 @@ function stroll(sim: Sim, v: Villager): void {
 
 export function gainXp(sim: { s: GameState; events: SimEvent[] }, v: Villager, xp: number, stat: 'might' | 'agility' | 'wit' | 'craft'): void {
   v.xp += xp;
-  while (v.xp >= xpToNext(v.level) && v.level < 50) {
+  while (v.xp >= xpToNext(v.level) && v.level < MAX_LEVEL) {
     v.xp -= xpToNext(v.level);
     v.level++;
     v.stats[stat]++;

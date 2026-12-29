@@ -1,11 +1,12 @@
 /** What happens once a day: meals, tribute, orders, caravans, homecomings and luck. */
-import { rollChallenge } from './challenges';
+import { joinHero, rollChallenge } from './challenges';
 import { isAlly, rollRaid, tributeFrom } from './campaign';
 import {
-  CLAN_IDS, CLANS, DAYS_PER_SEASON, DAYS_PER_YEAR, EXPEDITIONS, FINAL_YEAR, GEAR, GEAR_IDS, GOALS, GOOD_IDS, GOODS, PATRONS,
+  CLAN_IDS, CLANS, DAYS_PER_SEASON, DAYS_PER_YEAR, EXPEDITIONS, FINAL_YEAR, GEAR, GEAR_IDS, GOALS, GOOD_IDS, GOODS, MELAYU_IDS, PATRONS,
 } from './data';
+import { HEROES } from './heroes';
 import { pick, rand, randInt, randRange } from './rng';
-import { ownedProvinces, rankOf, scoreOf, seasonOf, storageCap, yearOf } from './rules';
+import { ownedProvinces, rankOf, scoreOf, seasonOf, settled, storageCap, yearOf } from './rules';
 import type { CaravanOffer, GameState, GoalCheck, GoodId, SimEvent, VillageEvent } from './types';
 import { appetite, lootBonus, techSum } from './villagers';
 import { layoutOf, startingTiles, tileX, tileY } from './world';
@@ -21,6 +22,7 @@ export function startDay(s: GameState, events: SimEvent[]): void {
   feed(s, say);
   collectTribute(s);
   bringHome(s, say);
+  welcomeFriends(s, say);
   // Nothing unexpected happens during the lessons.
   if (s.lesson === null) {
     updateRequests(s, say);
@@ -73,6 +75,25 @@ function collectTribute(s: GameState): void {
   }
 }
 
+/** A house across the sea sends its best to a friend, once. */
+function welcomeFriends(s: GameState, say: Say): void {
+  for (const id of MELAYU_IDS) {
+    const p = s.provinces[id];
+    const hero = CLANS[id].sends;
+    if (!hero || p.sent || !isAlly(s, id)) continue;
+    p.sent = true;
+    const { name, title } = HEROES[hero];
+    if (s.villagers.some((v) => v.hero === hero)) {
+      const gift = CLANS[id].prize as string;
+      s.gear[gift] = (s.gear[gift] ?? 0) + 1;
+      say(`A ship from ${CLANS[id].province}. ${name} is already with you, so they send a ${GEAR[gift].name} instead.`, 'good');
+      continue;
+    }
+    joinHero(s, hero);
+    say(`A ship from ${CLANS[id].province} brings ${name} ${title}, who has come to live with you.`, 'good');
+  }
+}
+
 /** Goods the village could plausibly deliver soon. */
 function orderable(s: GameState): GoodId[] {
   const made = GOOD_IDS.filter((g) => (s.totals.made[g] ?? 0) > 0);
@@ -98,7 +119,7 @@ function updateCaravan(s: GameState, say: Say): void {
   if (s.caravan || s.day % 9 !== 5) return;
   const rank = rankOf(s.renown);
   const offers: CaravanOffer[] = [];
-  const rare = GEAR_IDS.filter((g) => !GEAR[g].forged && GEAR[g].cost.coins <= 350 + rank * 450);
+  const rare = GEAR_IDS.filter((g) => !GEAR[g].forged && !GEAR[g].land && GEAR[g].cost.coins <= 350 + rank * 450);
   for (let i = 0; i < 2 && rare.length; i++) {
     const gear = rare.splice(Math.floor(rand(s) * rare.length), 1)[0];
     offers.push({ gear, good: null, qty: 1, coins: Math.round(GEAR[gear].cost.coins * randRange(s, 0.9, 1.25)), sold: false });
@@ -201,6 +222,7 @@ export function progressOf(s: GameState, check: GoalCheck): number {
     case 'villagers': return s.villagers.length;
     case 'sales': return s.totals.sales;
     case 'provinces': return ownedProvinces(s);
+    case 'melayu': return MELAYU_IDS.filter((c) => settled(s, c)).length;
     case 'techs': return s.techs.length;
     case 'plots': return s.plots.filter(Boolean).length - 1;
     case 'squads': return s.villagers.filter((v) => v.squad).length;

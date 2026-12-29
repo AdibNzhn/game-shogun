@@ -1,8 +1,9 @@
 /** The scout's report, and weather spelled out as numbers. Shared by every screen that leads to a fight. */
-import { FORMATION_IDS, FORMATIONS, TERRAINS, UNITS, WEATHERS } from '../game/data';
+import { FORMATION_IDS, FORMATIONS, MELAYU_UNITS, TERRAINS, UNITS, WEATHERS } from '../game/data';
 import { effectsOf } from '../game/fieldEffects';
 import { scout } from '../game/scouting';
-import type { BattleCause, FieldEffect, ProvinceTerrain, UnitClass, WeatherId } from '../game/types';
+import { dressOf } from '../game/villagers';
+import type { BattleCause, Dress, FieldEffect, ProvinceTerrain, UnitClass, WeatherId } from '../game/types';
 import { button, each, esc, icon, many, when } from './html';
 import type { IconId } from '../render/icons';
 import { picture } from './view';
@@ -14,7 +15,17 @@ export const kindName = (c: UnitClass): string => SHORT[c];
 const names = (list: UnitClass[]): string => list.map((c) => SHORT[c].toLowerCase()).join(', ');
 
 export const effectText = (e: FieldEffect): string => `${e.who === 'all' ? 'Everyone' : SHORT[e.who]} ${e.stat === 'attack' ? '' : `${e.stat} `}${e.value > 0 ? '+' : '−'}${Math.round(Math.abs(e.value) * 100)}%`;
-export const effectChips = (list: FieldEffect[]): string => each(list, (e) => `<li class="${e.value > 0 ? 'up' : 'down'}">${effectText(e)}</li>`);
+/** Weather and ground may touch the same thing; show what they come to together. */
+function summed(list: FieldEffect[]): FieldEffect[] {
+  const out: FieldEffect[] = [];
+  for (const e of list) {
+    const same = out.find((o) => o.who === e.who && o.stat === e.stat);
+    if (same) same.value = (1 + same.value) * (1 + e.value) - 1;
+    else out.push({ ...e });
+  }
+  return out.filter((e) => Math.abs(e.value) >= 0.005);
+}
+export const effectChips = (list: FieldEffect[]): string => each(summed(list), (e) => `<li class="${e.value > 0 ? 'up' : 'down'}">${effectText(e)}</li>`);
 
 /** Weather and ground with every change they make. `mine` marks the lines that touch your own squads. */
 export function fieldNote(weather: WeatherId, terrain: ProvinceTerrain): string {
@@ -36,18 +47,22 @@ export function scoutReport(p: Page, cause: BattleCause): string {
   const r = scout(s, cause);
   const say = verdict(r.odds);
   const right = s.formation === r.formation;
-  const face = (cls: UnitClass, colour: string, beast = false): string => {
-    const sprite = beast ? art.beast(r.foe.waves[0][0].beast ?? 'wolf', 0) : art.unit(cls, colour, 0);
-    return picture(art, beast ? `a:${r.foe.waves[0][0].beast}` : `u:${cls}:${colour}`, sprite, 0.8);
+  const abroad = r.foe.land === 'melayu';
+  const face = (cls: UnitClass, colour: string, dress: Dress): string => {
+    const beast = cls === 'beast' ? r.foe.waves[0][0].beast ?? 'wolf' : null;
+    const sprite = beast ? art.beast(beast, 0) : art.soldier(cls, colour, 0, dress);
+    return picture(art, beast ? `a:${beast}` : `u:${dress}:${cls}:${colour}`, sprite, dress === 'gajah' ? 0.5 : 0.8);
   };
+  const called = (c: UnitClass): string => (abroad && c !== 'beast' ? MELAYU_UNITS[c].short : SHORT[c]);
+  const fightsAs = (c: UnitClass): string => (abroad && c !== 'beast' ? `Fight as ${SHORT[c].toLowerCase()}. ` : '');
   return `
     <h3>They bring <small>strongest is level ${Math.max(...r.waves.flat().map((w) => w.level))}</small></h3>
     ${each(r.waves, (wave, i) => `${when(r.waves.length > 1, () => `<p class="hint">${i === r.waves.length - 1 ? 'Then the keep' : `Gate ${i + 1}`}</p>`)}
-      <ul class="foes">${each(wave, (w) => `<li>${face(w.cls, r.foe.colour, w.cls === 'beast')}<span><b>${SHORT[w.cls]} ×${w.men}</b><small>${many(w.squads, 'squad')}, level ${w.level}</small></span></li>`)}</ul>`)}
+      <ul class="foes">${each(wave, (w) => `<li>${face(w.cls, r.foe.colour, !abroad ? 'isles' : w.cls === 'cavalry' ? 'gajah' : 'melayu')}<span><b>${called(w.cls)} ×${w.men}</b><small>${fightsAs(w.cls)}${many(w.squads, 'squad')}, level ${w.level}</small></span></li>`)}</ul>`)}
     ${when(r.bring.length, () => `<p>Bring <b>${names(r.bring)}</b>.</p>`)}
     ${fieldNote(r.foe.weather, r.foe.terrain)}
     <h3>Your squads</h3>
-    ${r.mine.length ? `<ul class="rows">${each(r.mine, (m) => `<li>${button('villager', `${face(m.hero.cls, s.clanColour)}<span><b>${esc(m.hero.name)}</b><small>${UNITS[m.hero.cls].name}, level ${m.hero.level}, ${m.hero.troops + 1} strong</small></span>`, { a: m.hero.villagerId as number, cls: 'who' })}
+    ${r.mine.length ? `<ul class="rows">${each(r.mine, (m) => `<li>${button('villager', `${face(m.hero.cls, s.clanColour, dressOf(m.hero))}<span><b>${esc(m.hero.name)}</b><small>${UNITS[m.hero.cls].name}, level ${m.hero.level}, ${m.hero.troops + 1} strong</small></span>`, { a: m.hero.villagerId as number, cls: 'who' })}
         <span class="match">${when(m.good.length, () => `<small class="ok">Beats ${names(m.good)}</small>`)}${when(m.bad.length, () => `<small class="warn">Weak to ${names(m.bad)}</small>`)}${when(!m.good.length && !m.bad.length, () => '<small>Even match</small>')}</span></li>`)}</ul>
       <h3>Formation <small>theirs is ${FORMATIONS[r.foe.formation].name.toLowerCase()}</small></h3>
       <div class="chips">${each(FORMATION_IDS, (f) => button('formation', `<b>${esc(FORMATIONS[f].name)}</b>${when(f === r.formation, () => '<small class="ok">Beats theirs</small>')}`, { a: f, cls: 'chip', on: s.formation === f }))}</div>

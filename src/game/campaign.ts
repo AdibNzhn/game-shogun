@@ -1,20 +1,29 @@
 /** Provinces, diplomacy, raids, and turning a quarrel into a BattleSetup. */
-import { BEASTS, BUILDINGS, CLAN_IDS, CLANS, NEIGHBOURS, RANKS, SEASON_WEATHER, WEATHER_IDS } from './data';
+import { BEASTS, BUILDINGS, CLANS, GEAR, ISLE_IDS, MELAYU_IDS, MELAYU_UNITS, MELAYU_WEATHER, NEIGHBOURS, RANKS, ROYAL_CITY, SEASON_WEATHER, WEATHER_IDS } from './data';
 import { challengeLevel, challengeReward, CHALLENGES } from './challenges';
 import { pick, pickWeighted, rand, randInt } from './rng';
-import { rankOf, seasonOf } from './rules';
+import { rankOf, seasonOf, settled } from './rules';
 import { draftOf } from './state';
-import type { Battle, BattleCause, BattleSetup, GameState, BeastId, ChallengeId, FormationId, HeroSpec, ProvinceTerrain, Result, SimEvent, UnitClass, WeatherId } from './types';
+import type { Battle, BattleCause, BattleSetup, GameState, BeastId, ChallengeId, FormationId, HeroSpec, Land, Perks, ProvinceTerrain, Result, SimEvent, UnitClass, WeatherId } from './types';
 import { heroSpecOf, squadPower, techSum } from './villagers';
 
 const HARDER_EACH_CYCLE = 10;
+/** What each free house of Tanah Melayu adds to the royal city's strength. */
+export const HOUSE_AID = 4;
+/** Only a town of this rank is received as a friend across the sea. */
+const ENVOY_RANK = 3;
+
+export const landOf = (clan: string): Land => CLANS[clan].land ?? 'isles';
+
+/** The houses that would still come running if the royal city were attacked. */
+export const defenders = (state: GameState): string[] => MELAYU_IDS.filter((c) => c !== ROYAL_CITY && !settled(state, c));
 
 export const threat = (state: GameState, clan: string): number =>
-  Math.max(1, CLANS[clan].level + (state.cycle - 1) * HARDER_EACH_CYCLE - state.provinces[clan].weakened);
+  Math.max(1, CLANS[clan].level + (state.cycle - 1) * HARDER_EACH_CYCLE - state.provinces[clan].weakened + (clan === ROYAL_CITY ? defenders(state).length * HOUSE_AID : 0));
 
-/** A province can be marched on when it borders your land or a province you hold. */
+/** A province can be marched on when it borders your land or a province you hold. Ships reach every shore of Tanah Melayu. */
 export const inReach = (state: GameState, clan: string): boolean =>
-  !state.provinces[clan].owned && NEIGHBOURS[clan].some((n) => n === 'home' || state.provinces[n].owned);
+  !state.provinces[clan].owned && (landOf(clan) === 'melayu' || NEIGHBOURS[clan].some((n) => n === 'home' || state.provinces[n].owned));
 
 export const isAlly = (state: GameState, clan: string): boolean => !state.provinces[clan].owned && state.provinces[clan].relation >= 60;
 export const tributeFrom = (clan: string): number => 14 + CLANS[clan].level * 7;
@@ -28,7 +37,10 @@ export const armyPower = (heroes: HeroSpec[]): number => heroes.reduce((n, h) =>
 
 // ---------------------------------------------------------------- enemy armies
 
-function captain(level: number, cls: UnitClass, name: string, boss: boolean, fewer = 0, beast: BeastId | null = null): HeroSpec {
+function captain(level: number, cls: UnitClass, name: string, boss: boolean, fewer = 0, beast: BeastId | null = null, land: Land = 'isles'): HeroSpec {
+  const elephants = land === 'melayu' && cls === 'cavalry';
+  const perks: Perks = land === 'melayu' && cls !== 'beast' ? { ...MELAYU_UNITS[cls].perks } : {};
+  if (elephants) Object.assign(perks, GEAR.gajah.perks);
   return {
     name, villagerId: null, cls, boss,
     level: Math.max(1, Math.round(level * 1.5) + (boss ? 6 : 0)),
@@ -40,10 +52,11 @@ function captain(level: number, cls: UnitClass, name: string, boss: boolean, few
     antiCavalry: cls === 'militia' ? Math.min(0.8, 0.3 + level * 0.03) : 0,
     troops: Math.max(4, Math.min(48, 16 + level) - fewer * 3),
     armour: boss ? 'stormPlate' : level > 8 ? 'lacedArmour' : null,
-    mount: cls === 'cavalry' ? 'bayHorse' : null,
-    perks: {},
+    mount: elephants ? 'gajah' : cls === 'cavalry' ? 'bayHorse' : null,
+    perks,
     beast,
     companion: null,
+    land,
   };
 }
 
@@ -57,8 +70,8 @@ export function enemyWaves(state: GameState, clan: string): HeroSpec[][] {
     const last = stage === stages - 1;
     // Garrisons are split between the walls, so a siege is long rather than hopeless.
     const share = stages === 1 ? def.army : def.army.filter((_, i) => last || i % 2 === stage % 2 || i === 0);
-    const wave = share.map((cls, i) => captain(level - (last ? 0 : 1), cls, `${def.name} captain`, false, stages > 1 && i > 2 ? 1 : 0));
-    if (last) wave[0] = captain(level, def.army[0], def.general, def.boss === true);
+    const wave = share.map((cls, i) => captain(level - (last ? 0 : 1), cls, `${def.name} captain`, false, stages > 1 && i > 2 ? 1 : 0, null, landOf(clan)));
+    if (last) wave[0] = captain(level, def.army[0], def.general, def.boss === true || landOf(clan) === 'melayu', 0, null, landOf(clan));
     waves.push(wave);
   }
   return waves;
@@ -78,6 +91,8 @@ function challengeWave(state: GameState, id: ChallengeId): HeroSpec[] {
   return def.army.map((cls, i) => captain(Math.max(1, level - (i ? 1 : 0)), cls, i ? (def.beast ? `Lead ${BEASTS[def.beast].name.toLowerCase()}` : 'Their captain') : def.boss, false, i ? 1 : 0, def.beast ?? null));
 }
 
+export const houseOf = (clan: string): string => (landOf(clan) === 'melayu' ? `the house of ${CLANS[clan].name}` : `the ${CLANS[clan].name} clan`);
+
 /** Everything about the other side of a quarrel, whoever they are. */
 export interface Foe {
   name: string;
@@ -89,6 +104,7 @@ export interface Foe {
   walls: 0 | 1 | 2 | 3;
   formation: FormationId;
   waves: HeroSpec[][];
+  land: Land;
 }
 
 export function foeOf(state: GameState, cause: BattleCause): Foe {
@@ -97,15 +113,15 @@ export function foeOf(state: GameState, cause: BattleCause): Foe {
     const def = CHALLENGES[id];
     return {
       name: def.foe, colour: def.colour, title: def.name, level: challengeLevel(state, id), terrain: def.terrain,
-      weather: def.weather ?? forecast(state), walls: 0, formation: def.formation, waves: [challengeWave(state, id)],
+      weather: def.weather ?? forecast(state), walls: 0, formation: def.formation, waves: [challengeWave(state, id)], land: 'isles',
     };
   }
   const def = CLANS[cause.clan];
   const raid = cause.kind === 'raid';
   return {
     name: def.name, colour: def.colour, title: raid ? `${def.name} raid on ${state.clanName}` : `Battle for ${def.province}`, level: threat(state, cause.clan),
-    terrain: raid ? 'plain' : def.terrain, weather: forecast(state), walls: raid ? 0 : def.walls, formation: def.formation,
-    waves: raid ? [raidWave(state, cause.clan)] : enemyWaves(state, cause.clan),
+    terrain: raid ? 'plain' : def.terrain, weather: forecast(state, 0, landOf(cause.clan)), walls: raid ? 0 : def.walls, formation: def.formation,
+    waves: raid ? [raidWave(state, cause.clan)] : enemyWaves(state, cause.clan), land: landOf(cause.clan),
   };
 }
 
@@ -114,11 +130,11 @@ export const foePower = (foe: Foe): number => Math.max(...foe.waves.map(armyPowe
 // ---------------------------------------------------------------- battles
 
 /** The weather today, or `ahead` days from now. */
-export function forecast(state: GameState, ahead = 0): WeatherId {
+export function forecast(state: GameState, ahead = 0, land: Land = 'isles'): WeatherId {
   // Lessons are given in good weather.
   if (state.lesson !== null) return 'clear';
   const day = state.day + ahead;
-  const odds = SEASON_WEATHER[seasonOf(day)];
+  const odds = land === 'melayu' ? MELAYU_WEATHER : SEASON_WEATHER[seasonOf(day)];
   // The same all day, so the player can wait for better weather.
   const dice = { rng: (state.seed + day * 7919) | 0 };
   rand(dice);
@@ -128,13 +144,14 @@ export function forecast(state: GameState, ahead = 0): WeatherId {
 export function battleFor(state: GameState, cause: BattleCause): BattleSetup {
   const foe = foeOf(state, cause);
   const allies = musterable(state);
-  if (cause.kind === 'conquest') {
+  if (cause.kind === 'conquest' && foe.land === 'isles') {
     const friend = NEIGHBOURS[cause.clan].find((n) => n !== 'home' && isAlly(state, n));
     if (friend) allies.push(captain(threat(state, friend), CLANS[friend].army[0], `${CLANS[friend].name} allies`, false));
   }
   return {
     seed: (state.rng ^ (state.day * 2654435761)) | 0,
     title: foe.title,
+    land: foe.land,
     weather: foe.weather,
     terrain: foe.terrain,
     walls: foe.walls,
@@ -159,6 +176,9 @@ export interface Spoils {
 export function settleBattle(state: GameState, cause: BattleCause, battle: Battle): { state: GameState; spoils: Spoils } {
   const s = draftOf(state);
   const won = battle.outcome === 'win';
+  // Turning back at once teaches nobody anything: a lost battle is worth what it cost them.
+  const theirs = battle.units.filter((u) => u.side === 1);
+  const fought = battle.stage > 0 ? 1 : Math.min(1, (theirs.filter((u) => u.state === 'dead').length / Math.max(1, theirs.length)) * 2);
   const spoils: Spoils = { won, coins: 0, renown: 0, finds: [], lines: [] };
   const { level } = foeOf(state, cause);
 
@@ -166,7 +186,7 @@ export function settleBattle(state: GameState, cause: BattleCause, battle: Battl
     if (squad.side !== 0 || squad.villagerId === null) continue;
     const v = s.villagers.find((w) => w.id === squad.villagerId);
     if (!v) continue;
-    const gained = Math.round((won ? 55 : 28) * (1 + level * 0.18));
+    const gained = Math.round((won ? 55 : 28 * fought) * (1 + level * 0.18));
     v.xp += gained;
     if (won) v.deeds.wins++;
     v.stamina = Math.min(v.stamina, squad.alive === 0 ? 5 : 45);
@@ -195,16 +215,23 @@ export function settleBattle(state: GameState, cause: BattleCause, battle: Battl
     if (won) {
       p.owned = true;
       p.tribute = 0;
-      spoils.coins = 120 + level * 70 + def.walls * 150;
+      const abroad = landOf(cause.clan) === 'melayu';
+      spoils.coins = (120 + level * 70 + def.walls * 150) * (abroad ? 5 : 1);
       spoils.renown = 12 + level * 6 + (def.boss ? 80 : 0);
-      if (def.boss) {
+      if (def.prize) {
+        s.gear[def.prize] = (s.gear[def.prize] ?? 0) + 1;
+        spoils.finds.push(def.prize);
+      } else if (def.boss) {
         const prize = pick(s, ['moonCleaver', 'galeBow', 'mistStag', 'stormPlate']);
         s.gear[prize] = (s.gear[prize] ?? 0) + 1;
         spoils.finds.push(prize);
       }
       spoils.lines.unshift(`${def.province} is yours and pays ${tributeFrom(cause.clan)} coins a day.`);
-      for (const n of NEIGHBOURS[cause.clan]) if (n !== 'home' && !s.provinces[n].owned) s.provinces[n].relation = Math.max(-100, s.provinces[n].relation - 8);
-      s.log.unshift({ day: s.day, text: `${def.province} taken from the ${def.name} clan.`, tone: 'good' });
+      // Nobody across the sea forgets who turned on a friend.
+      const betrayed = abroad && isAlly(state, cause.clan);
+      for (const n of abroad ? MELAYU_IDS : NEIGHBOURS[cause.clan]) if (n !== 'home' && !s.provinces[n].owned) s.provinces[n].relation = Math.max(-100, s.provinces[n].relation - (betrayed ? 60 : 8));
+      if (betrayed) spoils.lines.push('They called you a friend. The other houses have heard.');
+      s.log.unshift({ day: s.day, text: `${def.province} taken from ${houseOf(cause.clan)}.`, tone: 'good' });
     } else {
       p.relation = Math.max(-100, p.relation - 20);
       p.weakened = Math.min(3, p.weakened + 1);
@@ -253,7 +280,7 @@ export function rollRaid(s: GameState, events: SimEvent[]): void {
     s.raid = null;
   }
   if (s.raid || s.day < 30) return;
-  const angry = CLAN_IDS.filter((c) => inReach(s, c) && s.provinces[c].relation < 0 && s.provinces[c].truceUntil <= s.day);
+  const angry = ISLE_IDS.filter((c) => inReach(s, c) && s.provinces[c].relation < 0 && s.provinces[c].truceUntil <= s.day);
   if (!angry.length || rand(s) > 0.07) return;
   const clan = pickWeighted(s, angry, (c) => CLANS[c].temper);
   if (!clan) return;
@@ -275,20 +302,34 @@ export function payRaiders(state: GameState): Result {
 
 // ---------------------------------------------------------------- diplomacy
 
-export const giftCost = (state: GameState, clan: string): number => 50 + threat(state, clan) * 22;
+export const giftCost = (state: GameState, clan: string): number => (landOf(clan) === 'melayu' ? threat(state, clan) * 160 : 50 + threat(state, clan) * 22);
+/** Days between gifts to one house. */
+export const giftWait = (clan: string): number => (landOf(clan) === 'melayu' ? 6 : 3);
+
+/** Why an envoy would be turned away. */
+export function envoyProblem(state: GameState, clan: string): string | null {
+  if (landOf(clan) === 'melayu') {
+    if (rankOf(state.renown) < ENVOY_RANK) return `They receive envoys from a ${RANKS[ENVOY_RANK].name.toLowerCase()} or better.`;
+    if (clan === ROYAL_CITY && defenders(state).length) return 'The Raja only receives friends of the other four houses.';
+  }
+  if (state.lesson === null && state.provinces[clan].gifted > state.day - giftWait(clan)) return `Your last gift is still being unwrapped. Wait ${giftWait(clan)} days between gifts.`;
+  return null;
+}
 export const pledgeRenown = (state: GameState, clan: string): number => (state.lesson === null ? 100 + threat(state, clan) * 90 : 0);
 
 export function sendGift(state: GameState, clan: string): Result {
   const cost = giftCost(state, clan);
-  if (state.lesson === null && state.provinces[clan].gifted > state.day - 3) return { ok: false, why: 'Your last gift is still being unwrapped. Wait three days between gifts.' };
+  const why = envoyProblem(state, clan);
+  if (why) return { ok: false, why };
   if (state.coins < cost) return { ok: false, why: `A fitting gift costs ${cost} coins.` };
   const s = draftOf(state);
   const p = s.provinces[clan];
-  const warmth = s.lesson === null ? randInt(s, 14, 22) - Math.round(CLANS[clan].temper * 6) : 48;
+  const warmth = s.lesson !== null ? 48 : landOf(clan) === 'melayu' ? randInt(s, 5, 9) : randInt(s, 14, 22) - Math.round(CLANS[clan].temper * 6);
   s.coins -= cost;
   p.relation = Math.min(100, p.relation + warmth);
   p.gifted = s.day;
-  return { ok: true, state: s, text: `${CLANS[clan].name} accepts your gift. Relations rise by ${warmth}.` };
+  const sworn = landOf(clan) === 'melayu' && p.relation >= 60 && p.relation - warmth < 60;
+  return { ok: true, state: s, text: `${CLANS[clan].name} accepts your gift. Relations rise by ${warmth}.${sworn ? ' You are sworn friends. Watch for their ship in the morning.' : ''}` };
 }
 
 export function askTruce(state: GameState, clan: string): Result {
@@ -300,6 +341,14 @@ export function askTruce(state: GameState, clan: string): Result {
   return { ok: true, state: s, text: `${CLANS[clan].name} agrees to a truce of forty days.` };
 }
 
+/** Why a clan would never pay tribute, whatever your army. */
+export const tributeBar = (clan: string): string | null =>
+  landOf(clan) === 'melayu' ? 'Tanah Melayu pays tribute to no one.' : CLANS[clan].boss ? 'A general of that standing pays no one.' : null;
+
+/** Why a clan would never join you with words alone. */
+export const pledgeBar = (clan: string): string | null =>
+  landOf(clan) === 'melayu' ? 'They will be your friends, not your vassals.' : CLANS[clan].boss ? 'This general will only yield to a sword.' : null;
+
 /** Chance that a clan bows to a demand for tribute. */
 export function tributeOdds(state: GameState, clan: string): number {
   const mine = armyPower(musterable(state));
@@ -309,7 +358,8 @@ export function tributeOdds(state: GameState, clan: string): number {
 
 export function demandTribute(state: GameState, clan: string): Result {
   if (state.provinces[clan].tribute > 0) return { ok: false, why: 'They already pay tribute.' };
-  if (CLANS[clan].boss) return { ok: false, why: 'A general of that standing pays no one.' };
+  const bar = tributeBar(clan);
+  if (bar) return { ok: false, why: bar };
   const odds = tributeOdds(state, clan);
   if (odds <= 0) return { ok: false, why: 'They would laugh. Muster a stronger army first.' };
   const s = draftOf(state);
@@ -326,7 +376,8 @@ export function demandTribute(state: GameState, clan: string): Result {
 /** Friends of a famous domain may join it without a fight. */
 export function askPledge(state: GameState, clan: string): Result {
   const need = pledgeRenown(state, clan);
-  if (CLANS[clan].boss) return { ok: false, why: 'This general will only yield to a sword.' };
+  const bar = pledgeBar(clan);
+  if (bar) return { ok: false, why: bar };
   if (!inReach(state, clan)) return { ok: false, why: 'Your lands do not touch.' };
   if (state.provinces[clan].relation < 85) return { ok: false, why: 'Relations must reach 85 before they will pledge.' };
   if (state.renown < need) return { ok: false, why: `You need ${need} renown to be worth following.` };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assign, build, buyPlot, clearArea, clearing, clearTile, layRoad, moveBuilding, sendExpedition, siteProblem, welcomeSettler } from '../src/game/commands';
-import { BUILDINGS, CLAN_IDS, CLANS, COMBOS, GEAR, GOALS, NEIGHBOURS, RECIPES, TECHS } from '../src/game/data';
+import { BUILDINGS, CLAN_IDS, ISLE_IDS, CLANS, COMBOS, GEAR, GOALS, NEIGHBOURS, RECIPES, TECHS } from '../src/game/data';
 import { findPath } from '../src/game/pathfinding';
 import { honours, ranking } from '../src/game/rankings';
 import { deserialise, migrate, newGame, serialise } from '../src/game/state';
@@ -51,8 +51,8 @@ describe('balance tables', () => {
     const seen = new Set(['home']);
     const queue = ['home'];
     while (queue.length) for (const n of NEIGHBOURS[queue.pop() as string]) if (!seen.has(n)) { seen.add(n); queue.push(n); }
-    expect(seen.size).toBe(CLAN_IDS.length + 1);
-    expect(CLAN_IDS.length).toBeGreaterThanOrEqual(25);
+    expect(seen.size).toBe(ISLE_IDS.length + 1);
+    expect(ISLE_IDS.length).toBeGreaterThanOrEqual(25);
   });
 });
 

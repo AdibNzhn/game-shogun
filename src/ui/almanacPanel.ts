@@ -1,5 +1,5 @@
 /** The encyclopedia and the settings page. */
-import { BUILDING_IDS, BUILDINGS, CLAN_COLOURS, COMBOS, CROP_IDS, CROPS, FINAL_YEAR, FORMATION_IDS, FORMATIONS, GEAR, GEAR_IDS, GOOD_IDS, GOODS, RECIPE_IDS, RECIPES, SKILLS, TERRAINS, TRAVELLER_KINDS, TRAVELLERS, UNIT_CLASSES, UNITS, WEATHER_IDS, WEATHERS } from '../game/data';
+import { BUILDING_IDS, BUILDINGS, CLAN_COLOURS, CLANS, COMBOS, CROP_IDS, CROPS, FINAL_YEAR, FORMATION_IDS, FORMATIONS, GEAR, GEAR_IDS, GOOD_IDS, GOODS, MELAYU_IDS, MELAYU_UNITS, RECIPE_IDS, RECIPES, SKILLS, TERRAINS, TRAVELLER_KINDS, TRAVELLERS, UNIT_CLASSES, UNITS, WEATHER_IDS, WEATHERS } from '../game/data';
 import { effectText } from './scoutUi';
 import { CHALLENGE_IDS, CHALLENGES } from '../game/challenges';
 import { giftText, HERO_IDS, HEROES, TIER_LEVELS } from '../game/heroes';
@@ -26,6 +26,7 @@ const guide = (): string => `
   <h3>People</h3><p>Work tires villagers and they walk home to sleep. Shorter walks, cherry trees near houses and full bellies keep them working. Gifts, work and battles raise their level.</p>
   <h3>Winter</h3><p>Rice, soybeans and tea barely grow in the snow. Lay in rice during autumn, or plant buckwheat.</p>
   <h3>War</h3><p>Any villager can lead a squad; the weapon decides which kind. Spears stop cavalry, cavalry catches archers and gunners, swords cut down spears. Gifts and truces keep neighbours from raiding.</p>
+  <h3>Tanah Melayu</h3><p>The Clans panel has a second map: five houses across the sea, far stronger than anyone at home. You may attack any of them on any day, and losing costs little but tired captains. Or be their friend: they receive envoys from a market town, their gifts are dear, and at relation 60 each house sends you one of its finest people. The royal city grows stronger for every house you have neither beaten nor befriended.</p>
   <h3>The long view</h3><p>The chronicle is judged at the end of year ${FINAL_YEAR}, but the village goes on. Unite every province to open the next cycle, where rivals are stronger and your two best villagers come with you.</p>
   <h3>Keys</h3><p>Arrow keys or WASD move the view, plus and minus zoom, Space pauses, 1 to 3 set the speed, Escape puts the tool away.</p>
   <h3>Auto</h3><p>The Auto button under the goal hands the village to a steward. Choose which jobs to give away and how many coins to keep.</p>
@@ -45,6 +46,11 @@ const combos = (): string => `<p>Put these near each other. Distance is counted 
 const war = ({ s, art }: Page): string => `<h3>Soldiers</h3><ul class="rows">${each(UNIT_CLASSES, (u) => {
   const beats = Object.entries(UNITS[u].beats).map(([k, n]) => `${UNITS[k as keyof typeof UNITS].name.toLowerCase()} (+${Math.round(((n as number) - 1) * 100)}%)`);
   return `<li><span class="with">${picture(art, `u:${u}:${s.clanColour}`, art.unit(u, s.clanColour, 0), 1)}<span><b>${esc(UNITS[u].name)}</b><small>Strong against ${esc(beats.join(' and '))}. ${esc(SKILLS[UNITS[u].skill].name)}: ${esc(SKILLS[UNITS[u].skill].note)}</small></span></span></li>`;
+})}</ul>
+  <h3>Soldiers of Tanah Melayu</h3><ul class="rows">${each(UNIT_CLASSES, (u) => {
+  const m = MELAYU_UNITS[u as keyof typeof MELAYU_UNITS];
+  const dress = u === 'cavalry' ? 'gajah' : 'melayu';
+  return `<li><span class="with">${picture(art, `u:${dress}:${u}:${s.clanColour}`, art.soldier(u, s.clanColour, 0, dress), dress === 'gajah' ? 0.62 : 1)}<span><b>${esc(m.name)}</b><small>${esc(m.note)} Fights as ${UNITS[u].name.toLowerCase()}, with the same strengths and weaknesses.</small></span></span></li>`;
 })}</ul><h3>Formations</h3><ul class="rows">${each(FORMATION_IDS, (f) => `<li><span><b>${esc(FORMATIONS[f].name)}</b><small>${esc(FORMATIONS[f].note)}</small></span><span>beats ${esc(FORMATIONS[FORMATIONS[f].beats].name.toLowerCase())}</span></li>`)}</ul>
   <h3>Weather</h3><ul class="rows">${each(WEATHER_IDS, (w) => `<li><span><b>${esc(WEATHERS[w].name)}</b><small>${esc(WEATHERS[w].note)} ${WEATHERS[w].effects.map(effectText).join(', ')}</small></span></li>`)}</ul>
   <h3>Ground</h3><ul class="rows">${each(Object.values(TERRAINS), (t) => `<li><span><b>${esc(t.name)}</b><small>${t.effects.map(effectText).join(', ')}</small></span></li>`)}</ul>
@@ -57,16 +63,18 @@ const war = ({ s, art }: Page): string => `<h3>Soldiers</h3><ul class="rows">${e
 
 const heroes = ({ s }: Page): string => {
   const mine = new Set(s.villagers.map((v) => v.hero));
-  return `<p>Heroes have one gift, which grows at levels ${TIER_LEVELS.slice(1).join(', ')}, and one flaw, which stays. Some come to the gate. Others join you once you have beaten them.</p>
+  return `<p>Heroes have one gift, which grows at levels ${TIER_LEVELS.slice(1).join(', ')}, and one flaw, which stays. Some come to the gate. Others join you once you have beaten them, and five live across the sea in Tanah Melayu.</p>
   <ul class="rows">${each(HERO_IDS, (h) => {
     const from = CHALLENGE_IDS.find((c) => CHALLENGES[c].hero === h);
-    return `<li class="${mine.has(h) ? 'done' : ''}"><span><b>${esc(HEROES[h].name)} ${esc(HEROES[h].title)}</b><small>${esc(UNITS[HEROES[h].suits].name)}. ${from ? `Beat ${esc(CHALLENGES[from].name)}.` : 'Comes to the gate.'}</small>
-      <ul class="gifts"><li class="up">${esc(giftText(h, 1))}</li><li class="down">${esc(HEROES[h].flaw.say)}</li></ul></span></li>`;
+    const house = MELAYU_IDS.find((c) => CLANS[c].sends === h);
+    const how = house ? `Sent by ${esc(CLANS[house].province)} to its friends.` : from ? `Beat ${esc(CHALLENGES[from].name)}.` : 'Comes to the gate.';
+    return `<li class="${mine.has(h) ? 'done' : ''}"><span><b>${esc(HEROES[h].name)} ${esc(HEROES[h].title)}</b><small>${esc(UNITS[HEROES[h].suits].name)}. ${how}</small>
+      <ul class="gifts"><li class="up">${esc(giftText(h, HEROES[h].level ?? 1))}</li><li class="down">${esc(HEROES[h].flaw.say)}</li></ul></span></li>`;
   })}</ul>
   <h3>Challengers</h3><ul class="rows">${each(CHALLENGE_IDS, (c) => `<li class="${s.beaten[c] ? 'done' : ''}"><span><b>${esc(CHALLENGES[c].name)}</b><small>${CHALLENGES[c].hero ? `Brings ${esc(HEROES[CHALLENGES[c].hero as keyof typeof HEROES].name)}.` : `Brings a ${esc(GEAR[CHALLENGES[c].gear as string].name.toLowerCase())}, which fights beside its owner.`}</small></span><span>${s.beaten[c] ? `Beaten ${s.beaten[c]}×` : ''}</span></li>`)}</ul>`;
 };
 
-const gear = ({ s }: Page): string => `<p>Some pieces cannot be forged. Look for them on journeys and in caravans.</p><ul class="rows">${each(GEAR_IDS, (g) => {
+const gear = ({ s }: Page): string => `<p>Some pieces cannot be forged. Look for them on journeys, in caravans and across the sea.</p><ul class="rows">${each(GEAR_IDS, (g) => {
   const have = s.gear[g] > 0 || s.villagers.some((v) => Object.values(v.gear).includes(g));
   return `<li class="${have ? 'done' : ''}"><span><b>${esc(GEAR[g].name)}</b><small>${esc(GEAR[g].note)} ${esc(gearFacts(GEAR[g]))}.</small></span><span>${GEAR[g].forged ? 'Forged' : 'Found'}</span></li>`;
 })}</ul>`;

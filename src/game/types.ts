@@ -147,6 +147,10 @@ export interface GearDef {
   morale?: number;
   loot?: number;
   tint?: string;
+  /** What it changes about the squad behind its owner. */
+  perks?: Perks;
+  /** Only ever found in this country. */
+  land?: Land;
 }
 
 export interface TraitDef {
@@ -235,7 +239,18 @@ export interface ClanDef {
   temper: number;
   army: UnitClass[];
   formation: FormationId;
+  /** Lies on the far map, reached by ship. */
+  land?: Land;
+  /** Who moves in with you once this house is your friend. */
+  sends?: HeroId;
+  /** What its treasury holds. */
+  prize?: string;
 }
+
+/** Whose people and whose country: decides how soldiers, forts and scenery look. */
+export type Land = 'isles' | 'melayu';
+/** How a squad is drawn. */
+export type Dress = Land | 'gajah';
 
 export interface ExpeditionDef {
   name: string;
@@ -257,7 +272,7 @@ export interface RankDef {
 
 export type GoalCheck =
   | { kind: 'building'; id: BuildingId; count: number }
-  | { kind: 'roads' | 'villagers' | 'sales' | 'provinces' | 'techs' | 'plots' | 'squads' | 'expeditions' | 'requests' | 'combos'; count: number }
+  | { kind: 'roads' | 'villagers' | 'sales' | 'provinces' | 'techs' | 'plots' | 'squads' | 'expeditions' | 'requests' | 'combos' | 'melayu'; count: number }
   | { kind: 'made'; id: GoodId; count: number };
 
 export interface GoalDef {
@@ -386,6 +401,8 @@ export interface ProvinceState {
   gifted: number;
   truceUntil: number;
   weakened: number;
+  /** Their gift of a person has been made. */
+  sent: boolean;
 }
 
 export interface RaidWarning {
@@ -428,7 +445,8 @@ export interface Settings {
 
 export type HeroId =
   | 'okuma' | 'shigure' | 'kinu' | 'tetsuba' | 'akane' | 'homura' | 'hayate' | 'fumiko'
-  | 'genji' | 'botan' | 'raizo' | 'daigo' | 'sen' | 'tombo' | 'kaji' | 'yumeji';
+  | 'genji' | 'botan' | 'raizo' | 'daigo' | 'sen' | 'tombo' | 'kaji' | 'yumeji'
+  | 'awang' | 'damak' | 'melati' | 'waja' | 'kesuma';
 
 export interface HeroDef {
   name: string;
@@ -438,6 +456,11 @@ export interface HeroDef {
   stats: Record<StatId, number>;
   /** The kind of soldier they lead best. */
   suits: UnitClass;
+  land?: Land;
+  /** Level, clothes and arms they arrive with. */
+  level?: number;
+  robe?: string;
+  brings?: Partial<Record<GearSlot, string>>;
   /** `say` holds {n}, a percentage unless `plain`. */
   gift: { name: string; say: string; key: keyof Perks | keyof TraitDef; value: number; plain?: boolean };
   flaw: { name: string; say: string; key: keyof Perks | keyof TraitDef; value: number };
@@ -604,6 +627,8 @@ export interface BattleUnit {
   onWall: boolean;
   /** Holding an unspent cavalry-charge blow. */
   charged: boolean;
+  /** An elephant: needs more room than a horse. */
+  big: boolean;
 }
 
 export interface BattleSquad {
@@ -624,7 +649,7 @@ export interface BattleSquad {
   routed: boolean;
   /** Cavalry and ninja sweep round the edge before striking. */
   flanking: -1 | 0 | 1;
-  look: { armour: string | null; mount: string | null };
+  look: { armour: string | null; mount: string | null; dress: Dress };
   perks: Perks;
   /** Where the squad's captain belongs, and what the squad has been told to do. */
   postX: number;
@@ -721,11 +746,14 @@ export interface HeroSpec {
   beast: BeastId | null;
   /** An animal that fights beside the captain. */
   companion: BeastId | null;
+  land: Land;
 }
 
 export interface BattleSetup {
   seed: number;
   title: string;
+  /** Where it is fought. */
+  land: Land;
   weather: WeatherId;
   terrain: ProvinceTerrain;
   walls: number;

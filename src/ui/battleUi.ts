@@ -1,8 +1,8 @@
 /** Placing the army, orders during a battle, and the report after it. */
 import type { Spoils } from '../game/campaign';
-import { FORMATION_IDS, FORMATIONS, GEAR, SKILLS, WEATHERS } from '../game/data';
+import { FORMATION_IDS, FORMATIONS, GEAR, WEATHERS } from '../game/data';
 import { formationEdge } from '../game/battleSim';
-import { effectsOf } from '../game/fieldEffects';
+import { effectsOf, skillName } from '../game/fieldEffects';
 import { formationAgainst } from '../game/scouting';
 import type { Battle, BattleCause, FormationId } from '../game/types';
 import type { SpriteAtlas } from '../render/spriteAtlas';
@@ -58,9 +58,9 @@ export function battleOrders(v: BattleView, art: SpriteAtlas): string {
       const out = down || q.routed;
       const ready = q.skillReady <= 0 && !out;
       return `<div class="squad${ready && !placing ? ' ready' : ''}${out ? ' out' : ''}${q.id === v.pick ? ' picked' : ''}">
-        ${button('pick', `<span class="mug">${picture(art, `u:${q.cls}:${b.setup.colours[0]}`, art.unit(q.cls, b.setup.colours[0], 0), 0.8)}</span>
+        ${button('pick', `<span class="mug">${picture(art, `u:${q.look.dress}:${q.cls}:${b.setup.colours[0]}`, art.soldier(q.cls, b.setup.colours[0], 0, q.look.dress), q.look.dress === 'gajah' ? 0.48 : 0.8)}</span>
         <span class="txt"><b>${esc(q.name)}</b><small>${down ? 'Fallen' : q.routed ? 'Routed' : placing ? `${q.size} strong` : `${q.alive} of ${q.size}`}</small>${when(!placing, () => `${meter(q.morale / 100, q.morale < 35 ? 'red' : 'blue', `Morale ${Math.round(q.morale)}`)}<small class="now">${out ? '' : doing(q.id)}</small>`)}</span>`, { a: q.id, cls: 'pick', on: q.id === v.pick, label: `Choose ${q.name}` })}
-        ${when(!placing, () => button('skill', `${esc(SKILLS[q.skill].name)}${ready || out ? '' : ` ${Math.ceil(q.skillReady)}`}`, { a: q.id, cls: 'skill', off: ready ? null : 'Not ready yet.', label: `${q.name}: ${SKILLS[q.skill].name}` }))}</div>`;
+        ${when(!placing, () => button('skill', `${esc(skillName(q))}${ready || out ? '' : ` ${Math.ceil(q.skillReady)}`}`, { a: q.id, cls: 'skill', off: ready ? null : 'Not ready yet.', label: `${q.name}: ${skillName(q)}` }))}</div>`;
     })}</div>
     <div class="orders">
       <span class="group" role="group" aria-label="Formation">${each(FORMATION_IDS, (f) => button('order', `${SHORT[f]}${when(f === best, () => '<i class="star" title="Beats their formation">★</i>')}`, { a: f, cls: 'tab', on: b.formations[0] === f, off: b.formationReady > 0 && b.formations[0] !== f ? `Wait ${Math.ceil(b.formationReady)} seconds between orders.` : null }))}</span>
@@ -81,7 +81,7 @@ export function battleReport({ spoils, battle }: BattleView): string {
     ${crest(setup.names[1], setup.colours[1], 51)}
     <p>${esc(setup.title)}, ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}.</p>
     <p class="costs big">${when(spoils.coins, () => `<span class="cost">${icon('coins', 'Coins')}${spoils.coins > 0 ? '+' : '−'}${num(Math.abs(spoils.coins))}</span>`)}${when(spoils.renown, () => `<span class="cost">${icon('renown', 'Renown')}+${spoils.renown}</span>`)}</p>
-    ${each(spoils.finds, (g) => `<p class="ok">Brought home: ${esc(GEAR[g].name.toLowerCase())}.</p>`)}
+    ${each(spoils.finds, (g) => `<p class="ok">Brought home: ${esc(GEAR[g].land ? GEAR[g].name : GEAR[g].name.toLowerCase())}.</p>`)}
     <ul>${each(spoils.lines, (l) => `<li>${esc(l)}</li>`)}</ul>
     ${button('leaveBattle', 'Return to the village', { cls: 'btn main' })}</div>`;
 }

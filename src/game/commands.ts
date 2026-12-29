@@ -470,7 +470,7 @@ export function giveGift(state: GameState, villagerId: number, good: GoodId): Re
 
 export function gearLock(state: GameState, id: string): string | null {
   const g = GEAR[id];
-  if (!g.forged) return 'Only found on expeditions or bought from a caravan.';
+  if (!g.forged) return g.land ? 'Only found in Tanah Melayu.' : 'Only found on expeditions or bought from a caravan.';
   if (g.tech && !state.techs.includes(g.tech)) return `Study ${TECHS[g.tech].name.toLowerCase()} first.`;
   if (g.slot === 'mount' && !state.buildings.some((b) => b.kind === 'stable')) return 'Build a stable first.';
   if (g.slot !== 'mount' && (g.cost.goods.blades || g.cost.goods.plates) && !canForge(state)) return 'Build an armoury first.';

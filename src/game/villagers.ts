@@ -1,7 +1,7 @@
 /** What a villager is worth: at work, on the road and in the field. */
 import { GEAR, TECHS, TRAITS, UNITS } from './data';
-import { heroTrait, perksOf } from './heroes';
-import type { GameState, GearDef, GearSlot, HeroSpec, StatId, TechEffect, TraitDef, UnitClass, Villager } from './types';
+import { HEROES, heroTrait, perksOf } from './heroes';
+import type { Dress, GameState, GearDef, GearSlot, HeroSpec, Perks, StatId, TechEffect, TraitDef, UnitClass, Villager } from './types';
 
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'armor', 'mount', 'pet'];
 
@@ -31,13 +31,25 @@ export const tiring = (v: Villager): number => Math.max(0.4, 1 - traitSum(v, 'st
 export const appetite = (v: Villager): number => 1 + traitSum(v, 'appetite');
 export const lootBonus = (v: Villager): number => traitSum(v, 'loot') + gearSum(v, 'loot');
 
-export const xpToNext = (level: number): number => Math.round(32 * Math.pow(level, 1.1));
+export const MAX_LEVEL = 99;
+/** Past fifty every level is harder won than the last. */
+export const xpToNext = (level: number): number => Math.round(32 * Math.pow(level, 1.1) * (1 + Math.max(0, level - 50) * 0.06));
 
 export function unitClassOf(v: Villager): UnitClass {
   const mount = v.gear.mount ? GEAR[v.gear.mount] : null;
   if (mount?.attack) return 'cavalry';
   return (v.gear.weapon && GEAR[v.gear.weapon].unit) || 'militia';
 }
+
+/** What a captain and their gear do for the squad. */
+export function perksFor(v: Villager): Perks {
+  const out = perksOf(v);
+  for (const g of gearOf(v)) for (const k in g.perks) out[k as keyof Perks] = (out[k as keyof Perks] ?? 0) + (g.perks[k as keyof Perks] as number);
+  return out;
+}
+
+/** How a squad is drawn: elephants whoever rides them, otherwise by its captain's homeland. */
+export const dressOf = (h: Pick<HeroSpec, 'mount' | 'land'>): Dress => (h.mount === 'gajah' ? 'gajah' : h.land);
 
 /** A villager as a squad captain. */
 export function heroSpecOf(state: GameState, v: Villager): HeroSpec {
@@ -52,13 +64,14 @@ export function heroSpecOf(state: GameState, v: Villager): HeroSpec {
     might: v.stats.might,
     morale: gearSum(v, 'morale') + traitSum(v, 'morale'),
     antiCavalry: gearSum(v, 'antiCavalry'),
-    troops: 18 + Math.floor(v.level * 0.6) + techSum(state, 'troops') * 4,
+    troops: 18 + Math.floor(Math.min(50, v.level) * 0.6) + techSum(state, 'troops') * 4,
     boss: false,
     armour: v.gear.armor,
     mount: v.gear.mount,
-    perks: perksOf(v),
+    perks: perksFor(v),
     beast: null,
     companion: (v.gear.pet && GEAR[v.gear.pet].beast) || null,
+    land: (v.hero && HEROES[v.hero].land) || 'isles',
   };
 }
 

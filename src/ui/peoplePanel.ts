@@ -149,7 +149,7 @@ export function villagerPanel(p: Page): string {
     ${o.hero ? heroNote(o) : plainNote(o)}
     <ul class="traits">${each(o.traits, (t) => `<li><b>${esc(TRAITS[t].name)}</b><small>${esc(TRAITS[t].note)}</small></li>`)}</ul>
     ${when(best.length, () => `<div class="honours">${each(best, (h) => button('honour', `<b class="place p${h.place}">${h.place}</b>${RANKINGS[h.id].name}`, { a: h.id, cls: 'chip', label: `Number ${h.place}, ${RANKINGS[h.id].name}` }))}</div>`)}
-    <div class="stats">${each(Object.keys(STAT_NAMES) as StatId[], (k) => `<div><span>${STAT_NAMES[k]}</span><b>${o.stats[k]}</b>${meter(o.stats[k] / 40, 'blue')}</div>`)}</div>
+    <div class="stats">${each(Object.keys(STAT_NAMES) as StatId[], (k) => `<div><span>${STAT_NAMES[k]}</span><b>${o.stats[k]}</b>${meter(o.stats[k] / Math.max(40, ...Object.values(o.stats)), 'blue')}</div>`)}</div>
     <h3>Post</h3>
     <div class="pair">${post ? `${button('building', esc(BUILDINGS[post.kind].name), { a: post.id })}${button('assign', 'Release', { a: o.id, b: '' })}` : `<p class="hint">Free to carry up to ${carryLimit(o)} goods at a time. Open a building to give ${esc(o.name)} a post.</p>`}${button('find', 'Show on map', { a: o.id })}</div>
     ${button('train', `${icon('renown')}Train at the dojo`, { a: o.id, off: training.ok ? null : training.why })}

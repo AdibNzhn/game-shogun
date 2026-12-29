@@ -8,12 +8,12 @@ import {
   BATTLE_STEP, beginFight, DEPLOY_X, deployBattle, FIELD_D, orderAttack, orderFormation, orderMove, orderStance, release, retreat, stepBattle, takeLead, useSkill,
 } from '../game/battleSim';
 import { joinHero, welcomeVisitor } from '../game/challenges';
-import { askPledge, askTruce, battleFor, demandTribute, forecast, musterable, payRaiders, sendGift, settleBattle } from '../game/campaign';
+import { askPledge, askTruce, battleFor, demandTribute, forecast, isAlly, landOf, musterable, payRaiders, sendGift, settleBattle } from '../game/campaign';
 import {
   assign, assignBest, build, buildPrice, buyOffer, buyPlot, clearArea, clearing, clearTile, demolish, equip, fillRequest, giveGift, holdFestival, layRoad, makeGear, moveBuilding, movePrice, moveProblem,
   plotCost, plotProblem, roadPrice, roadProblem, sendExpedition, setCrop, setRecipe, setSquad, shortfall, siteProblem, study, studyProblem, trainCaptain, trainCaptains, upgrade, welcomeSettler,
 } from '../game/commands';
-import { BUILDINGS, CLAN_COLOURS, TECH_IDS } from '../game/data';
+import { BUILDINGS, CLAN_COLOURS, MELAYU_IDS, TECH_IDS } from '../game/data';
 import { COMPANIONS, giftText, HEROES } from '../game/heroes';
 import { advanceLesson, lessonOver, lessonStep, newLesson } from '../game/lesson';
 import { seasonOf, united } from '../game/rules';
@@ -463,12 +463,16 @@ export class App {
       case 'depart': if (view.site && this.run(sendExpedition(s, view.site, view.party), 'horn')) { view.party = []; view.site = null; } break;
 
       case 'clan': view.clan = a; audio.play('page'); break;
+      case 'land': view.clan = a === 'melayu' ? MELAYU_IDS[0] : null; audio.play('page'); break;
       case 'formation': this.state = { ...s, formation: a as FormationId }; audio.play('click'); break;
       case 'envoy': this.run(sendGift(s, a), 'coin'); break;
       case 'truce': this.run(askTruce(s, a), 'bell'); break;
       case 'tribute': this.run(demandTribute(s, a), 'horn'); break;
       case 'pledge': this.run(askPledge(s, a), 'goal'); break;
-      case 'march': this.beginBattle({ kind: 'conquest', clan: a }); break;
+      case 'march':
+        // Turning on a friend across the sea costs every friendship there, so ask twice.
+        if (landOf(a) === 'melayu' && isAlly(s, a) && !this.sure(`march${a}`)) break;
+        this.beginBattle({ kind: 'conquest', clan: a }); break;
       case 'foe': view.foe = a === 'raid' ? 'raid' : 'challenge'; this.open('foe'); break;
       case 'challenge': if (s.challenge) this.beginBattle({ kind: 'challenge', clan: s.challenge.id }); break;
       case 'welcomeHero': this.run(welcomeVisitor(s), 'goal'); break;

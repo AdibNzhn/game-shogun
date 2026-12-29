@@ -383,3 +383,8 @@ input, textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 2px 
 
 /* Mouse advice is no use to fingers. */
 @media not all and (hover: hover) and (pointer: fine) { .mouse { display: none; } }
+.maps { margin-bottom: 4px; }
+/* The map stays put while the report beside it scrolls. */
+@media (min-width: 1101px) { .war .map { position: sticky; top: 0; } }
+.prov.far { opacity: 1; padding-top: 34px; }
+.prov.far b { background: #2c6b46; }

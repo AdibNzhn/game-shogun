@@ -5,11 +5,13 @@
  * that runs from the back of the field to the front shows its face.
  */
 import { captainOf, DEPLOY_X, FIELD_D, FIELD_W, GATE_HALF, GATE_Y } from '../game/battleSim';
-import { BEASTS, SKILLS, UNITS } from '../game/data';
+import { BEASTS, MELAYU_UNITS, UNITS } from '../game/data';
+import { skillName } from '../game/fieldEffects';
 import { hash2, noise2 } from '../game/rng';
-import type { Battle, BattleEvent, BattleUnit, SeasonId } from '../game/types';
+import type { Battle, BattleEvent, BattleSquad, BattleUnit, Land, SeasonId } from '../game/types';
 import { grain, hex, mix, Pixels, shade } from './pixels';
 import type { RGB } from './pixels';
+import { paintIstana } from './proceduralMelayu';
 import type { Sprite, SpriteAtlas } from './spriteAtlas';
 
 const SHEAR = 0.4;
@@ -40,7 +42,12 @@ const SKY: Record<string, [RGB, RGB]> = {
 };
 
 /** The leader of a pack stands over the rest. */
-const sizeOf = (u: BattleUnit): number => (u.beast && u.hero ? 1.6 : 1);
+/** Leaders of beasts and generals stand head and shoulders over their followers. */
+const sizeOf = (u: BattleUnit, s: BattleSquad, sprite: Sprite): number => (!u.hero ? 1 : u.beast ? 1.6 : !s.boss || sprite.fromSheet ? 1 : u.big ? 1.25 : 1.55);
+
+/** What a squad is called on its name plate. */
+const kindOf = (u: BattleUnit, s: BattleSquad): string =>
+  (u.beast ? BEASTS[u.beast].name : s.look.dress !== 'isles' && s.side === 1 && s.cls !== 'beast' ? MELAYU_UNITS[s.cls].short : UNITS[s.cls].name);
 
 export class BattleRenderer {
   private readonly ctx: CanvasRenderingContext2D;
@@ -154,7 +161,7 @@ export class BattleRenderer {
       } else if (e.kind === 'hoof') this.shake = 4;
       else if (e.kind === 'skill') {
         const s = b.squads[e.squad];
-        this.banners.push({ text: `${s.name}: ${SKILLS[e.skill].name}`, colour: b.setup.colours[s.side], born: now, big: s.side === 0 });
+        this.banners.push({ text: `${s.name}: ${skillName(s)}`, colour: b.setup.colours[s.side], born: now, big: s.side === 0 });
       } else if (e.kind === 'text') this.banners.push({ text: e.text, colour: b.setup.colours[e.side], born: now, big: true });
     }
     if (this.banners.length > 4) this.banners.splice(0, this.banners.length - 4);
@@ -163,7 +170,10 @@ export class BattleRenderer {
   // -------------------------------------------------------------- backdrop
 
   private paintBackdrop(b: Battle, season: SeasonId): void {
-    const key = `${b.setup.terrain}:${b.setup.weather}:${season}:${b.setup.walls}:${b.stage}`;
+    const abroad = b.setup.land === 'melayu';
+    // No winter there, and no cherry trees.
+    if (abroad) season = 'summer';
+    const key = `${b.setup.land}:${b.setup.terrain}:${b.setup.weather}:${season}:${b.setup.walls}:${b.stage}`;
     if (key === this.backdropFor && this.sky && this.field) return;
     this.backdropFor = key;
     const weather = b.setup.weather;
@@ -197,23 +207,25 @@ export class BattleRenderer {
         }
       }
     };
-    const far = mix(hex('#6f86a8'), haze, 0.45);
+    const far = mix(hex(abroad ? '#5f8f7c' : '#6f86a8'), haze, 0.45);
     if (terrain === 'coast') {
       for (let y = HORIZON - 38; y < sky.h; y++) for (let x = 0; x < sky.w; x++) sky.set(x, y, grain(x >> 3, y) > 0.8 ? hex('#a8d0dc') : mix(hex('#4f91b0'), haze, 0.15));
       ridge(HORIZON - 34, 26, 4, 130, far, false);
     } else {
-      ridge(HORIZON - 8, terrain === 'mountain' ? 104 : 72, 3, terrain === 'mountain' ? 58 : 74, far, terrain !== 'marsh');
+      ridge(HORIZON - 8, terrain === 'mountain' ? 104 : 72, 3, terrain === 'mountain' ? 58 : 74, far, terrain !== 'marsh' && !abroad);
       ridge(HORIZON, 48, 7, 90, mix(grass, hex('#4c6f6a'), 0.55), false);
     }
-    if (b.setup.walls > 0) this.paintKeep(sky, 960, HORIZON - 26, b.setup.walls);
+    if (b.setup.walls > 0) (abroad ? paintIstana : this.paintKeep)(sky, 960, HORIZON - (abroad ? 6 : 26), b.setup.walls);
+    const keep = abroad ? [840, 1080] : [870, 1090];
     this.sky = sky.toCanvas();
     const c = this.sky.getContext('2d') as CanvasRenderingContext2D;
     const kinds = terrain === 'forest' ? ['cedar', 'cedar', 'bamboo'] as const : terrain === 'mountain' ? ['cedar', 'pine'] as const : terrain === 'marsh' ? ['bamboo', 'maple'] as const : ['maple', 'cedar', 'sakura'] as const;
-    const trees = terrain === 'forest' ? 110 : terrain === 'coast' ? 20 : 46;
+    const jungle = ['bamboo', 'maple'] as const;
+    const trees = abroad ? (terrain === 'forest' ? 120 : 60) : terrain === 'forest' ? 110 : terrain === 'coast' ? 20 : 46;
     for (let i = 0; i < trees; i++) {
-      const tree = this.atlas.tree(kinds[i % kinds.length], season, i % 3);
+      const tree = !abroad ? this.atlas.tree(kinds[i % kinds.length], season, i % 3) : i % 3 ? this.atlas.palm(i % 3) : this.atlas.tree(jungle[(i / 3) % 2], season, i % 3);
       const x = Math.round(hash2(i, 5, 2) * sky.w);
-      if (b.setup.walls > 0 && x > 870 && x < 1090) continue;
+      if (b.setup.walls > 0 && x > keep[0] && x < keep[1]) continue;
       c.drawImage(tree.image, x - tree.ax, HORIZON + 8 + Math.round(hash2(i, 6, 2) * 10) - tree.ay);
     }
 
@@ -252,8 +264,8 @@ export class BattleRenderer {
   }
 
   /** One slab of wall, SLICE field units deep. */
-  private wallSlice(kind: 'wall' | 'tower' | 'gate' | 'rubble', y0: number): HTMLCanvasElement {
-    const key = `${kind}:${y0}`;
+  private wallSlice(kind: 'wall' | 'tower' | 'gate' | 'rubble', y0: number, land: Land): HTMLCanvasElement {
+    const key = `${land}:${kind}:${y0}`;
     const known = this.walls.get(key);
     if (known) return known;
     const tall = kind === 'tower' ? 84 : kind === 'gate' ? 46 : kind === 'rubble' ? 7 : WALL_H;
@@ -274,6 +286,14 @@ export class BattleRenderer {
         else if (kind === 'rubble') {
           if (grain(t + y * 3, h) > 0.35) continue;
           c = shade(hex('#6e4a2f'), 0.7 + grain(t, y) * 0.5);
+        } else if (land === 'melayu') {
+          // A stockade of sharpened trunks lashed with rattan, over an earth bank.
+          const trunk = Math.floor(along / 6), across = along - trunk * 6;
+          if (h > tall - 6 && !top && Math.abs(across - 3) > (tall - h) * 0.6) continue;
+          c = h < 13 ? shade(hex('#8c6b45'), 0.8 + grain(Math.floor(along), h) * 0.35)
+            : h % 19 < 2 ? hex('#d6b067')
+              : shade(hex('#7d5636'), (across < 1 ? 0.55 : across < 3 ? 1.12 : 0.9) + grain(trunk, h >> 3) * 0.14);
+          if (kind === 'tower' && h > 60 && h < 70) c = hex('#e0b32e');
         } else if (h < 22) c = shade(hex('#8f8a84'), 0.74 + grain(Math.floor((along + (Math.floor(h / 6) % 2) * 5) / 9), Math.floor(h / 6)) * 0.42);
         else if (h > tall - 8) c = shade(hex('#3c4a5e'), h % 3 === 0 ? 0.8 : 1.15);
         else if (kind === 'tower' && h > 50 && h < 58) c = shade(hex('#3c4a5e'), 1);
@@ -437,9 +457,9 @@ export class BattleRenderer {
       if (!placing && s.side === 1 && s.id !== marks.foe) continue;
       const at = captainOf(b, s.id);
       if (!at) continue;
-      const text = s.side === 0 ? s.name : `${at.beast ? BEASTS[at.beast].name : UNITS[s.cls].name} ×${s.alive}`;
+      const text = s.side === 0 ? s.name : `${kindOf(at, s)} ×${s.alive}`;
       const p = this.eased(at);
-      const x = sheer(p.x, p.y), y = p.y - (s.boss ? 118 : at.cls === 'cavalry' ? 82 : 66) - (at.onWall ? WALL_H : 0);
+      const x = sheer(p.x, p.y), y = p.y - (at.big ? (s.boss ? 146 : 122) : s.boss ? 118 : at.cls === 'cavalry' ? 82 : 66) - (at.onWall ? WALL_H : 0);
       const half = ctx.measureText(text).width / 2 + size * 0.45;
       ctx.fillStyle = s.id === marks.squad ? '#fff6e0' : 'rgba(31,24,38,.82)';
       ctx.fillRect(x - half, y - size * 0.7, half * 2, size * 1.4);
@@ -464,8 +484,8 @@ export class BattleRenderer {
   private spriteOf(b: Battle, u: BattleUnit, step: number): Sprite {
     const colour = b.setup.colours[u.side];
     if (u.beast) return this.atlas.beast(u.beast, step);
-    // Generals are drawn from the full-size portraits, twice as tall as their men.
-    return u.hero && b.squads[u.squad].boss ? this.atlas.portrait(u.cls, colour) : this.atlas.unit(u.cls, colour, step);
+    const s = b.squads[u.squad];
+    return this.atlas.soldier(u.cls, colour, step, s.look.dress, u.hero && s.boss);
   }
 
   private drawFallen(b: Battle, now: number): void {
@@ -477,7 +497,8 @@ export class BattleRenderer {
       const t = (now - (since ?? now)) / 1000;
       if (t > 5) continue;
       ctx.globalAlpha = t > 3.5 ? (5 - t) / 1.5 : 1;
-      this.put(this.spriteOf(b, u, 0), sheer(u.x, u.y), u.y, u.face, -Math.min(1, t * 4) * 1.45, sizeOf(u));
+      const sprite = this.spriteOf(b, u, 0);
+      this.put(sprite, sheer(u.x, u.y), u.y, u.face, -Math.min(1, t * 4) * 1.45, sizeOf(u, b.squads[u.squad], sprite));
     }
     ctx.globalAlpha = 1;
   }
@@ -494,7 +515,7 @@ export class BattleRenderer {
         const kind = off < GATE_HALF - 6 ? (gate.hp > 0 ? 'gate' : 'rubble') : off < GATE_HALF + 12 ? 'tower' : 'wall';
         const tall = kind === 'tower' ? 84 : kind === 'gate' ? 46 : kind === 'rubble' ? 7 : WALL_H;
         const rattle = kind === 'gate' && this.shake > 0.5 ? Math.round(Math.sin(now / 20)) : 0;
-        items.push({ y: y0 + SLICE, draw: () => ctx.drawImage(this.wallSlice(kind, y0), Math.round(sheer(gate.x, y0 + SLICE)) - 4 + rattle, y0 - tall - 12) });
+        items.push({ y: y0 + SLICE, draw: () => ctx.drawImage(this.wallSlice(kind, y0, b.setup.land), Math.round(sheer(gate.x, y0 + SLICE)) - 4 + rattle, y0 - tall - 12) });
       }
       if (gate.hp > 0) items.push({
         y: 900, draw: () => {
@@ -528,27 +549,28 @@ export class BattleRenderer {
     const y = at.y - lift - (step ? 2 : 0) * (u.cls === 'cavalry' ? 2 : 1);
     ctx.fillStyle = 'rgba(28,34,30,.28)';
     ctx.beginPath();
-    ctx.ellipse(Math.round(x), at.y - lift, u.cls === 'cavalry' ? 19 : 10, u.cls === 'cavalry' ? 5 : 3.5, 0, 0, 7);
+    ctx.ellipse(Math.round(x), at.y - lift, u.big ? 36 : u.cls === 'cavalry' ? 19 : 10, u.big ? 7 : u.cls === 'cavalry' ? 5 : 3.5, 0, 0, 7);
     ctx.fill();
     if (s.skillActive > 0 && (s.skill === 'shieldWall' || s.skill === 'cavalryCharge' || s.skill === 'stampede')) {
       ctx.strokeStyle = s.skill === 'shieldWall' ? '#8fd6ff' : '#ffb14a';
       ctx.lineWidth = 2;
       ctx.stroke();
     }
-    if (u.hero && !u.beast) this.drawFlag(x - u.face * (u.cls === 'cavalry' ? 16 : 9), y - (s.boss ? 40 : 14), b.setup.colours[u.side], s.boss, now + u.id * 90);
+    if (u.hero && !u.beast) this.drawFlag(x - u.face * (u.big ? 40 : u.cls === 'cavalry' ? 16 : 9), y - (u.big ? 46 : s.boss ? 40 : 14), b.setup.colours[u.side], s.boss, now + u.id * 90);
     const sprite = this.spriteOf(b, u, step);
+    const size = sizeOf(u, s, sprite);
     if (u.state === 'rout') ctx.globalAlpha = 0.75;
-    this.put(sprite, x, y, u.face, 0, sizeOf(u));
+    this.put(sprite, x, y, u.face, 0, size);
     if (u.sinceHurt < 0.1) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.5;
-      this.put(sprite, x, y, u.face, 0, sizeOf(u));
+      this.put(sprite, x, y, u.face, 0, size);
       ctx.globalCompositeOperation = 'source-over';
     }
     ctx.globalAlpha = 1;
     if (u.hero) {
       const w = s.boss ? 46 : 26;
-      const top = Math.round(y - sprite.h * sizeOf(u) - 6);
+      const top = Math.round(y - sprite.h * size - 6);
       ctx.fillStyle = '#1f1826';
       ctx.fillRect(Math.round(x - w / 2), top, w, 4);
       ctx.fillStyle = u.side === 0 ? '#7ed067' : '#e2583e';

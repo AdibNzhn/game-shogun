@@ -2,8 +2,8 @@
  * What weather and ground do to each kind of soldier. The battle reads its numbers from
  * here and so does the interface, so what a screen says is what happens.
  */
-import { TERRAINS, WEATHERS } from './data';
-import type { FieldEffect, Perks, ProvinceTerrain, UnitClass, WeatherId } from './types';
+import { MELAYU_UNITS, SKILLS, TERRAINS, WEATHERS } from './data';
+import type { BattleSquad, FieldEffect, Perks, ProvinceTerrain, UnitClass, WeatherId } from './types';
 
 export interface FieldOdds {
   attack: number;
@@ -24,3 +24,6 @@ export function fieldOdds(weather: WeatherId, terrain: ProvinceTerrain, cls: Uni
   if (weather === 'rain') odds.attack *= 1 + (perks.rain ?? 0);
   return odds;
 }
+
+/** The same skill goes by another name in Tanah Melayu. */
+export const skillName = (s: BattleSquad): string => (s.look.dress !== 'isles' && s.cls !== 'beast' ? MELAYU_UNITS[s.cls].skill : SKILLS[s.skill].name);

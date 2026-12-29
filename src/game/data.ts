@@ -1,7 +1,7 @@
 /** Every balance table. Change numbers here; no rules live in this file. */
 import type {
   BeastId, BuildingDef, BuildingId, ClanDef, ComboDef, CropDef, CropId, ExpeditionDef, ExpeditionId, FieldEffect, FormationDef, FormationId,
-  GearDef, GoalDef, GoodDef, GoodId, ProvinceTerrain, RankDef, RecipeDef, RecipeId, SeasonId, SkillDef, SkillId, TechDef, TechId,
+  GearDef, GoalDef, GoodDef, GoodId, HeroId, Perks, ProvinceTerrain, RankDef, RecipeDef, RecipeId, SeasonId, SkillDef, SkillId, TechDef, TechId,
   TraitDef, TraitId, TravellerDef, TravellerKind, UnitClass, UnitDef, WeatherDef, WeatherId,
 } from './types';
 
@@ -182,10 +182,19 @@ export const GEAR: Record<string, GearDef> = {
   shadowGarb: { name: 'Shadow garb', slot: 'armor', note: 'Light, dark and quiet.', cost: gearCost(300, 0, 1), forged: true, tech: 'shadowArts', defence: 5, speed: 0.15, tint: '#38324f' },
   stormPlate: { name: 'Storm plate', slot: 'armor', note: 'Horned, gilded and heavy.', cost: gearCost(1400, 0, 10), forged: true, tech: 'castles', defence: 16, morale: 10, speed: -0.05, tint: '#c9992e' },
 
+  lembingBayu: { name: 'Lembing of the monsoon', slot: 'weapon', note: 'A leaf-bladed spear with a red tassel. Its shaft has never been broken.', cost: gearCost(4200), forged: false, land: 'melayu', unit: 'militia', attack: 27, antiCavalry: 0.9 },
+  busurRimba: { name: 'Bow of the old forest', slot: 'weapon', note: 'Cut from a tree that fell without a sound.', cost: gearCost(4600), forged: false, land: 'melayu', unit: 'archer', attack: 30 },
+  istinggar: { name: 'Thunder istinggar', slot: 'weapon', note: 'A long Malay matchlock, silver from butt to muzzle.', cost: gearCost(5200), forged: false, land: 'melayu', unit: 'gunner', attack: 34 },
+  sumpit: { name: 'Sumpit and darts', slot: 'weapon', note: 'A blowpipe as long as a man, and a short blade for afterwards.', cost: gearCost(3600), forged: false, land: 'melayu', unit: 'ninja', attack: 26 },
+  keris: { name: 'Keris of seven waves', slot: 'weapon', note: 'The blade ripples like water. It is never drawn in jest.', cost: gearCost(4800), forged: false, land: 'melayu', unit: 'samurai', attack: 30 },
+  kerisPurnama: { name: 'Keris Purnama', slot: 'weapon', note: 'Thirteen waves, and a hilt of moonlight. The heart of Tanah Melayu.', cost: gearCost(20000), forged: false, land: 'melayu', unit: 'samurai', attack: 42, morale: 15 },
+
   packPony: { name: 'Pack pony', slot: 'mount', note: 'Carries goods for its owner. Too sensible for war.', cost: gearCost(160), forged: true, tech: 'warHorses', haul: 6, speed: 0.2 },
   bayHorse: { name: 'Bay horse', slot: 'mount', note: 'A war horse. Its rider fights as cavalry.', cost: gearCost(420), forged: true, tech: 'warHorses', attack: 4, speed: 0.4, haul: 3 },
   greyCharger: { name: 'Grey charger', slot: 'mount', note: 'Goes straight at a wall of spears.', cost: gearCost(980), forged: true, tech: 'castles', attack: 10, defence: 3, speed: 0.55, haul: 3 },
   mistStag: { name: 'Mist stag', slot: 'mount', note: 'It chose its rider, not the other way round.', cost: gearCost(1800), forged: false, attack: 14, defence: 4, speed: 0.7, morale: 10 },
+
+  gajah: { name: 'War elephant', slot: 'mount', note: 'A squad of elephants: few, slow, and very hard to stop.', cost: gearCost(9000), forged: false, land: 'melayu', attack: 16, defence: 8, haul: 10, morale: 10, perks: { men: -0.65, vigour: 2.2, power: 1.1, pace: -0.32 } },
 
   shibaPup: { name: 'Russet dog', slot: 'pet', note: 'Follows its owner to work. Mood improves.', cost: gearCost(220), forged: false, workSpeed: 0.12, tint: '#c87b3c' },
   calicoCat: { name: 'Bobtail cat', slot: 'pet', note: 'Raises one paw at customers.', cost: gearCost(260), forged: false, loot: 0.15, tint: '#e9dcc6' },
@@ -272,6 +281,7 @@ export const GOALS: GoalDef[] = [
   { title: 'A town of thirty', hint: 'More houses, more plots, more rice.', check: { kind: 'villagers', count: 30 }, coins: 1200, renown: 100 },
   { title: 'Fold thirty blades', hint: 'Ronin pay well for them.', check: { kind: 'made', id: 'blades', count: 30 }, coins: 1500, renown: 120 },
   { title: 'Unite the islands', hint: 'The Obsidian Court falls last.', check: { kind: 'provinces', count: 29 }, coins: 5000, renown: 500 },
+  { title: 'Win Tanah Melayu', hint: 'Five houses across the sea. Each can be beaten, or befriended.', check: { kind: 'melayu', count: 5 }, coins: 50000, renown: 5000 },
 ];
 
 // ---------------------------------------------------------------- war
@@ -349,6 +359,9 @@ export const SEASON_WEATHER: Record<SeasonId, number[]> = {
   winter: [3, 0, 2, 5, 2],
 };
 
+/** It never snows in Tanah Melayu. */
+export const MELAYU_WEATHER = [6, 6, 1, 0, 2];
+
 /** Your own land on the campaign map. */
 export const HOME_AT: [number, number] = [17, 41];
 
@@ -356,6 +369,11 @@ const clan = (
   name: string, province: string, general: string, colour: string, terrain: ClanDef['terrain'], at: [number, number], links: string[],
   level: number, walls: ClanDef['walls'], temper: number, army: UnitClass[], formation: FormationId, boss = false,
 ): ClanDef => ({ name, province, general, colour, terrain, at, links, level, walls, temper, army, formation, boss });
+
+const melayu = (
+  name: string, province: string, general: string, colour: string, terrain: ClanDef['terrain'], at: [number, number], links: string[],
+  level: number, walls: ClanDef['walls'], temper: number, army: UnitClass[], formation: FormationId, sends: HeroId, prize: string, boss = false,
+): ClanDef => ({ ...clan(name, province, general, colour, terrain, at, links, level, walls, temper, army, formation, boss), land: 'melayu', sends, prize });
 
 /** Clans, places and people are invented. `links` need only be listed from one side. */
 export const CLANS: Record<string, ClanDef> = {
@@ -388,8 +406,33 @@ export const CLANS: Record<string, ClanDef> = {
   fubuki: clan('Fubuki', 'Snowveil', 'Fubuki Setsu', '#cfe2ec', 'mountain', [83, 10], ['enjin'], 19, 1, 0.4, ['ninja', 'archer', 'samurai', 'ninja', 'cavalry'], 'looseLeaves'),
   tenrai: clan('Tenrai', 'Heavenfall', 'Tenrai Seiryu', '#3a6fc4', 'mountain', [84, 22], ['enjin', 'gekkou', 'fubuki'], 21, 2, 0.6, ['cavalry', 'samurai', 'gunner', 'archer', 'samurai', 'ninja'], 'stoneWall'),
   kokuten: clan('Kokuten', 'The Obsidian Court', 'Shogun Kokuten Arashi', '#2b2436', 'plain', [88, 36], ['gekkou', 'tenrai', 'arakumo'], 25, 3, 1, ['samurai', 'cavalry', 'gunner', 'archer', 'samurai', 'ninja', 'cavalry'], 'craneWing', true),
+
+  // Tanah Melayu, on a map of its own.
+  kualaBayu: melayu('Bayu', 'Kuala Bayu', 'Laksamana Rentaka', '#1f8a94', 'coast', [32, 45], [], 43, 1, 0.3, ['gunner', 'militia', 'archer', 'samurai', 'militia', 'gunner'], 'stoneWall', 'awang', 'lembingBayu'),
+  rimbaSakti: melayu('Sakti', 'Rimba Sakti', 'Penghulu Damar', '#3d7d3f', 'forest', [38, 14], ['kualaBayu'], 44, 0, 0.4, ['archer', 'ninja', 'archer', 'ninja', 'militia', 'samurai', 'archer'], 'looseLeaves', 'damak', 'busurRimba'),
+  padangSeroja: melayu('Seroja', 'Padang Seroja', 'Puteri Cempaka', '#c24a86', 'plain', [51, 31], ['kualaBayu', 'rimbaSakti'], 48, 1, 0.2, ['cavalry', 'militia', 'cavalry', 'archer', 'samurai', 'cavalry', 'archer'], 'arrowhead', 'melati', 'gajah'),
+  bukitHalilintar: melayu('Halilintar', 'Bukit Halilintar', 'Panglima Guruh', '#b5402f', 'mountain', [61, 14], ['rimbaSakti', 'padangSeroja'], 51, 2, 0.6, ['gunner', 'samurai', 'gunner', 'militia', 'gunner', 'samurai', 'ninja'], 'stoneWall', 'waja', 'istinggar'),
+  kotaPurnama: melayu('Purnama', 'Kota Purnama', 'Raja Purnama Alam', '#e0b32e', 'plain', [66, 48], ['kualaBayu', 'padangSeroja', 'bukitHalilintar'], 56, 2, 0.4, ['samurai', 'cavalry', 'gunner', 'archer', 'samurai', 'ninja', 'militia'], 'craneWing', 'kesuma', 'kerisPurnama', true),
 };
 export const CLAN_IDS = Object.keys(CLANS);
+/** The home islands, and the country across the sea. */
+export const ISLE_IDS = CLAN_IDS.filter((c) => !CLANS[c].land);
+export const MELAYU_IDS = CLAN_IDS.filter((c) => CLANS[c].land === 'melayu');
+/** The royal city, which the other four houses stand behind. */
+export const ROYAL_CITY = 'kotaPurnama';
+
+/**
+ * Soldiers of Tanah Melayu. Each fights by the rules of one ordinary kind, with a strength
+ * of its own on top. All of them grew up in the rain.
+ */
+export const MELAYU_UNITS: Record<Exclude<UnitClass, 'beast'>, { name: string; short: string; note: string; skill: string; perks: Perks }> = {
+  militia: { name: 'Lembing guard', short: 'Lembing', note: 'Long spears and rattan shields.', skill: 'Rally cry', perks: { vigour: 0.12, weatherproof: 0.6 } },
+  samurai: { name: 'Hulubalang', short: 'Hulubalang', note: 'Sworn warriors with a wavy keris and a round brass-bossed shield.', skill: 'Perisai wall', perks: { guard: 0.12, weatherproof: 0.6 } },
+  archer: { name: 'Pemanah', short: 'Pemanah', note: 'Forest bowmen who shoot as well in rain as in sun.', skill: 'Arrow storm', perks: { reach: 0.08, weatherproof: 1 } },
+  cavalry: { name: 'Gajah riders', short: 'Gajah', note: 'War elephants: few, slow, and very hard to stop. Spears are the answer.', skill: 'Elephant charge', perks: { weatherproof: 0.6 } },
+  gunner: { name: 'Istinggar gunner', short: 'Istinggar', note: 'Long matchlocks with covered pans.', skill: 'Thunder volley', perks: { weatherproof: 0.8 } },
+  ninja: { name: 'Pendekar', short: 'Pendekar', note: 'Masters of silat with a keris in one hand and a kerambit in the other.', skill: 'Sumpit darts', perks: { backstab: 0.3, weatherproof: 0.6 } },
+};
 
 /** Both-way neighbour lists, `home` included. */
 export const NEIGHBOURS: Record<string, string[]> = (() => {

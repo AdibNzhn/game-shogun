@@ -41,6 +41,18 @@ export const HEROES: Record<HeroId, HeroDef> = {
     gift: { name: 'Rhythm of the hammer', say: 'Works {n}% faster at any post.', key: 'workSpeed', value: 0.15 }, flaw: { name: 'Forge appetite', say: 'Eats two meals a day.', key: 'appetite', value: 1 } },
   yumeji: { name: 'Yumeji', title: 'the Far Eye', suits: 'archer', story: 'Shot the candle out from across the lake. Nobody had asked.', look: 0x1201, stats: { might: 6, agility: 10, wit: 6, craft: 3 },
     gift: { name: 'Long draw', say: 'Bows and guns in their squad reach {n}% further.', key: 'reach', value: 0.12 }, flaw: { name: 'Delicate', say: 'Their squad has 25% less health.', key: 'vigour', value: -0.25 } },
+
+  // Sent by the houses of Tanah Melayu to their friends.
+  awang: { name: 'Awang Samudera', title: 'the Harbour Master', suits: 'gunner', land: 'melayu', level: 28, robe: '#1f7f8a', brings: { weapon: 'dragonGun', armor: 'lacedArmour' }, story: 'Reads tomorrow’s wind in today’s gulls.', look: 0x2110, stats: { might: 20, agility: 17, wit: 26, craft: 18 },
+    gift: { name: 'Monsoon born', say: 'Hits {n}% harder in the rain.', key: 'rain', value: 0.16 }, flaw: { name: 'Sea legs', say: 'Walks 10% slower on dry land.', key: 'walk', value: -0.1 } },
+  damak: { name: 'Damak', title: 'of the Quiet Forest', suits: 'ninja', land: 'melayu', level: 30, robe: '#3f6b3a', brings: { weapon: 'sumpit', armor: 'shadowGarb' }, story: 'Hits a falling leaf with a sumpit dart, then apologises to the leaf.', look: 0x2000, stats: { might: 18, agility: 30, wit: 20, craft: 15 },
+    gift: { name: 'Leaf step', say: 'Their squad moves {n}% faster.', key: 'pace', value: 0.16 }, flaw: { name: 'Shy of crowds', say: 'Works 10% slower at a post.', key: 'workSpeed', value: -0.1 } },
+  melati: { name: 'Seri Melati', title: 'the Elephant Keeper', suits: 'cavalry', land: 'melayu', level: 32, robe: '#b8457c', brings: { weapon: 'lembingBayu', armor: 'lacedArmour', mount: 'gajah' }, story: 'Her elephants bow to her. She bows back.', look: 0x2020, stats: { might: 24, agility: 20, wit: 22, craft: 18 },
+    gift: { name: 'Herd mother', say: 'Their squad takes {n}% less harm from blades.', key: 'guard', value: 0.12 }, flaw: { name: 'Shares her supper', say: 'Eats three meals a day. Two are for the elephant.', key: 'appetite', value: 2 } },
+  waja: { name: 'Empu Waja', title: 'the Keris Smith', suits: 'samurai', land: 'melayu', level: 32, robe: '#7a3b2c', brings: { weapon: 'keris', armor: 'lacedArmour' }, story: 'Folds the iron at night, so nobody counts how many times.', look: 0x2310, stats: { might: 22, agility: 14, wit: 20, craft: 34 },
+    gift: { name: 'Singing iron', say: 'Their squad’s weapons gain {n} attack.', key: 'attack', value: 6, plain: true }, flaw: { name: 'Heavy sleeper', say: 'Tires 10% faster.', key: 'stamina', value: -0.1 } },
+  kesuma: { name: 'Tun Kesuma', title: 'the Moon’s Right Hand', suits: 'samurai', land: 'melayu', level: 40, robe: '#c99a24', brings: { weapon: 'keris', armor: 'stormPlate' }, story: 'Has drawn a keris in anger once. People still talk about the silence.', look: 0x2010, stats: { might: 36, agility: 30, wit: 28, craft: 22 },
+    gift: { name: 'Silat of the full moon', say: 'Their squad hits {n}% harder.', key: 'power', value: 0.22 }, flaw: { name: 'Too honourable', say: 'Their squad walks 5% slower, so nobody is surprised.', key: 'pace', value: -0.05 } },
 };
 export const HERO_IDS = Object.keys(HEROES) as HeroId[];
 /** Who may travel with a new clan. */
@@ -74,14 +86,14 @@ export function perksOf(v: Villager): Perks {
   return out;
 }
 
-/** Heroes who have not joined this village. */
+/** Heroes of the islands who have not joined this village. */
 export const strangers = (state: GameState): HeroId[] => {
   const here = new Set(state.villagers.map((v) => v.hero));
-  return HERO_IDS.filter((h) => !here.has(h));
+  return HERO_IDS.filter((h) => !here.has(h) && !HEROES[h].land);
 };
 
 /** Turn a freshly made villager into a hero. */
 export function becomeHero(v: Villager, id: HeroId): Villager {
   const def = HEROES[id];
-  return { ...v, hero: id, name: def.name, look: def.look, traits: [], stats: { ...def.stats } };
+  return { ...v, hero: id, name: def.name, look: def.look, level: def.level ?? v.level, traits: [], stats: { ...def.stats } };
 }

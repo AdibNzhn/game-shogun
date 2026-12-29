@@ -7,13 +7,14 @@
  *   building.<kind>   unit.<class>   portrait.<class>
  */
 import { GEAR } from '../game/data';
-import type { BeastId, BuildingId, SeasonId, UnitClass } from '../game/types';
+import type { BeastId, BuildingId, Dress, SeasonId, UnitClass } from '../game/types';
 import { grain, hex, luma, mix, Pixels, shade } from './pixels';
 import type { RGB } from './pixels';
 import { drawBuilding, drawField, drawRock, drawTree } from './proceduralBuildings';
 import type { Drawn, TreeKind } from './proceduralBuildings';
 import { drawBeast, drawPet, drawSoldier, drawWalker } from './proceduralFolk';
 import type { WalkerLook } from './proceduralFolk';
+import { drawGajah, drawMelayu, drawPalm } from './proceduralMelayu';
 
 export interface Sprite {
   image: HTMLCanvasElement;
@@ -132,6 +133,16 @@ export class SpriteAtlas {
 
   beast(kind: BeastId, step: number): Sprite {
     return this.keep(`a:${kind}:${step}`, () => drawBeast(kind, step));
+  }
+
+  palm(variant: number): Sprite {
+    return this.keep(`palm:${variant}`, () => drawPalm(variant));
+  }
+
+  /** A soldier or captain dressed for their country. `grand` marks a commander. */
+  soldier(cls: UnitClass, colour: string, step: number, dress: Dress, grand = false): Sprite {
+    if (dress === 'isles' || cls === 'beast') return grand ? this.portrait(cls, colour) : this.unit(cls, colour, step);
+    return this.keep(`m:${dress}:${cls}:${colour}:${step}:${grand}`, () => (dress === 'gajah' ? drawGajah(colour, step, grand) : drawMelayu(cls, colour, step, grand)));
   }
 
   /** A battle unit in clan colours. */

@@ -1,5 +1,5 @@
 /** Small questions many modules ask of a state. All pure. */
-import { BUILDINGS, CLAN_IDS, DAYS_PER_SEASON, DAYS_PER_YEAR, GOODS, GOOD_IDS, RANKS, RECIPE_IDS, RECIPES, SEASONS } from './data';
+import { BUILDINGS, DAYS_PER_SEASON, DAYS_PER_YEAR, GOODS, GOOD_IDS, ISLE_IDS, MELAYU_IDS, RANKS, RECIPE_IDS, RECIPES, SEASONS } from './data';
 import type { Building, GameState, RankId, RecipeId, SeasonId } from './types';
 
 export const seasonOf = (day: number): SeasonId => SEASONS[Math.floor(day / DAYS_PER_SEASON) % SEASONS.length];
@@ -48,13 +48,16 @@ export function recipesFor(state: GameState, b: Building): RecipeId[] {
   return recipesAt(b.kind).filter((r) => recipeOpen(state, r));
 }
 
-/** Provinces in play: the three nearest during the lessons, afterwards all of them. */
+/** Provinces of the home islands in play: the three nearest during the lessons, afterwards all of them. */
 export const LESSON_CLANS = ['sagiri', 'tobikuma', 'isohama'];
-export const clansOf = (state: GameState): string[] => (state.lesson === null ? CLAN_IDS : LESSON_CLANS);
+export const clansOf = (state: GameState): string[] => (state.lesson === null ? ISLE_IDS : LESSON_CLANS);
 export const united = (state: GameState): boolean => clansOf(state).every((c) => state.provinces[c].owned);
 
-export const ownedProvinces = (state: GameState): number => Object.values(state.provinces).filter((p) => p.owned).length;
+/** Provinces held on the home islands. */
+export const ownedProvinces = (state: GameState): number => ISLE_IDS.filter((c) => state.provinces[c].owned).length;
+/** A house that will not fight you again: beaten, or a sworn friend. */
+export const settled = (state: GameState, clan: string): boolean => state.provinces[clan].owned || state.provinces[clan].relation >= 60;
 
 /** The figure the yearly chronicle records. */
 export const scoreOf = (state: GameState): number =>
-  Math.round(state.totals.earned / 4 + state.renown * 4 + state.villagers.length * 40 + ownedProvinces(state) * 350 + state.techs.length * 80);
+  Math.round(state.totals.earned / 4 + state.renown * 4 + state.villagers.length * 40 + ownedProvinces(state) * 350 + MELAYU_IDS.filter((c) => settled(state, c)).length * 3000 + state.techs.length * 80);
