@@ -2,6 +2,8 @@
 
 A browser village sim and clan-war game set in invented feudal islands. TypeScript, Vite, Canvas 2D, no runtime libraries.
 
+**Play:** https://adibnzhn.github.io/game-shogun/
+
 ```bash
 npm install
 npm run dev      # play while editing
@@ -39,3 +41,7 @@ Nothing in `src/game` touches the page, so all of it can be tested or run withou
 `ax, ay` is the pixel that stands on the ground. Frame names are `building.<id>`, `unit.<class>` and `portrait.<class>`. Files are read in name order and later ones win. Any frame no sheet provides is drawn in code.
 
 **Save format.** Raise `SAVE_VERSION` in `state.ts` and add a step to `MIGRATIONS` under the old version number. It receives the raw save and returns the next version.
+
+## Publishing
+
+`.github/workflows/pages.yml` tests, builds and publishes the game after every push to `main`. In the repository settings, Pages must have its source set to GitHub Actions.
