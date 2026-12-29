@@ -1,4 +1,4 @@
-import { giftValue, upgradePrice } from '../game/commands';
+import { giftValue, trainCaptains, upgradePrice } from '../game/commands';
 import { priceAt } from '../game/villageSim';
 import { BUILDINGS, COMBOS, CROP_IDS, CROPS, GOODS, MAX_LEVEL, RECIPES } from '../game/data';
 import { bedCount, recipeOpen, recipesAt, seasonOf, storageCap } from '../game/rules';
@@ -67,6 +67,14 @@ export function buildingPanel(p: Page): string {
       <ul class="rows">${each(crew, (o) => `<li>${button('villager', esc(o.name), { a: o.id, cls: 'link' })}<span>${STAT_NAMES[def.stat]} ${o.stats[def.stat]}</span>${button('assign', 'Release', { a: o.id, b: '', cls: 'btn small' })}</li>`)}</ul>
       ${when(crew.length < def.workers, () => `<div class="pair">${button('assignBest', `${icon('people')}Send best free villager`, { a: b.id, off: free.length ? null : 'Nobody is free.' })}</div>
         ${when(free.length, () => `<div class="chips">${each(free.slice(0, 6), (o) => button('assign', `${esc(o.name)} <small>${o.stats[def.stat]}</small>`, { a: o.id, b: b.id, cls: 'chip' }))}</div>`)}`)}`)}
+
+    ${when(b.kind === 'dojo', () => {
+      const waiting = s.villagers.filter((o) => o.squad && o.workId !== b.id && o.task.kind !== 'away');
+      const all = trainCaptains(s);
+      return `<h3>Captains</h3>${button('trainAll', `${icon('renown')}Send captains to train`, { off: all.ok ? null : all.why })}
+        ${when(waiting.length, () => `<div class="chips">${each(waiting, (o) => button('train', `${esc(o.name)} <small>level ${o.level}</small>`, { a: o.id, cls: 'chip' }))}</div>`)}
+        <p class="hint">Training here teaches five times as fast as other work. A captain’s old post goes to someone who is free.</p>`;
+    })}
 
     ${when(b.kind === 'field', () => `<h3>Crop</h3><div class="chips">${each(CROP_IDS.filter((c) => !CROPS[c].wet), (c) => {
       const tech = CROPS[c].tech;

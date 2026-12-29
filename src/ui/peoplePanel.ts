@@ -1,4 +1,4 @@
-import { gearLock, settlerCost } from '../game/commands';
+import { gearLock, settlerCost, trainCaptain, trainCaptains } from '../game/commands';
 import { armyPower, maxSquads, musterable } from '../game/campaign';
 import { BUILDINGS, GEAR, GEAR_IDS, GOOD_IDS, SKILLS, TRAITS, UNITS } from '../game/data';
 import { bedCount } from '../game/rules';
@@ -59,7 +59,10 @@ export function peoplePanel(p: Page): string {
     ${when(s.villagers.length >= beds, () => '<p class="hint">Every bed is taken. Build a farmhouse to make room.</p>')}`;
   return `${about}
     ${tabs('peopleTab', TABS, v.peopleTab)}
-    ${v.peopleTab === 'gear' ? gearStore(p) : v.peopleTab === 'ranking' ? rankingList(p) : `
+    ${v.peopleTab === 'gear' ? gearStore(p) : v.peopleTab === 'ranking' ? rankingList(p) : `${when(v.peopleTab === 'captains' && captains, () => {
+        const all = trainCaptains(s);
+        return button('trainAll', `${icon('renown')}Send captains to the dojo`, { off: all.ok ? null : all.why });
+      })}
       <div class="cards">${each(list.slice(0, v.shown), (o) => button('villager', `<span class="pic">${face(p, o, 1.5)}</span><span class="txt"><b>${esc(o.name)}${o.squad ? icon('renown', 'Captain') : ''}</b><small>Level ${o.level}. ${doing(s, o)}</small>${meter(o.stamina / 100, o.stamina < 25 ? 'red' : 'green', `Stamina ${Math.round(o.stamina)}`)}</span>`, { a: o.id, cls: 'card' }))}</div>
       ${when(!list.length, () => `<p class="hint">${v.peopleTab === 'free' ? 'Everyone has a post. Free villagers carry goods between buildings, so keep a few.' : 'No captains yet. Open a villager and give them a squad.'}</p>`)}
       ${when(list.length > v.shown, () => button('more', `Show more (${list.length - v.shown} left)`))}`}`;
@@ -99,6 +102,7 @@ export function villagerPanel(p: Page): string {
   const gifts = GOOD_IDS.filter((g) => s.stock[g] >= 3);
   const slot = v.slot;
   const best = honours(s, o);
+  const training = trainCaptain(s, o.id);
   return `
     <div class="lead"><span class="pic big">${o.squad ? picture(art, `f:${cls}:${s.clanColour}`, art.portrait(cls, s.clanColour), 2) : face(p, o, 2)}</span><div>
       <p class="lv">Level ${o.level}</p>
@@ -111,6 +115,7 @@ export function villagerPanel(p: Page): string {
     <div class="stats">${each(Object.keys(STAT_NAMES) as StatId[], (k) => `<div><span>${STAT_NAMES[k]}</span><b>${o.stats[k]}</b>${meter(o.stats[k] / 40, 'blue')}</div>`)}</div>
     <h3>Post</h3>
     <div class="pair">${post ? `${button('building', esc(BUILDINGS[post.kind].name), { a: post.id })}${button('assign', 'Release', { a: o.id, b: '' })}` : `<p class="hint">Free to carry up to ${carryLimit(o)} goods at a time. Open a building to give ${esc(o.name)} a post.</p>`}${button('find', 'Show on map', { a: o.id })}</div>
+    ${button('train', `${icon('renown')}Train at the dojo`, { a: o.id, off: training.ok ? null : training.why })}
 
     <h3>Gear</h3>
     <div class="slots">${each(GEAR_SLOTS, (k) => button('slot', `<small>${SLOT_NAMES[k]}</small><b>${o.gear[k] ? esc(GEAR[o.gear[k] as string].name) : 'Empty'}</b>`, { a: k, cls: 'slot', on: slot === k }))}</div>

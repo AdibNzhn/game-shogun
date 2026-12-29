@@ -418,6 +418,15 @@ export interface Settings {
   autoSkills: boolean;
 }
 
+/** Jobs the steward can take over. */
+export type AutoJob = 'work' | 'captains' | 'settle' | 'trade' | 'study' | 'build' | 'upgrade' | 'land' | 'trips' | 'festival' | 'raids';
+
+export interface AutoPlan extends Record<AutoJob, boolean> {
+  on: boolean;
+  /** Coins the steward never spends below. */
+  reserve: number;
+}
+
 export interface GameState {
   version: number;
   seed: number;
@@ -457,6 +466,7 @@ export interface GameState {
   records: YearRecord[];
   totals: Totals;
   settings: Settings;
+  auto: AutoPlan;
 }
 
 /** What a player command returns: the next state, or why nothing happened. */

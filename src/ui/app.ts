@@ -8,18 +8,20 @@ import { BATTLE_STEP, orderFormation, retreat, startBattle, stepBattle, useSkill
 import { askPledge, askTruce, battleFor, demandTribute, forecast, musterable, payRaiders, sendGift, settleBattle } from '../game/campaign';
 import {
   assign, assignBest, build, buildPrice, buyOffer, buyPlot, clearTile, demolish, equip, fillRequest, giveGift, holdFestival, layRoad, makeGear,
-  plotCost, plotProblem, roadPrice, roadProblem, sendExpedition, setCrop, setRecipe, setSquad, shortfall, siteProblem, study, studyProblem, upgrade, welcomeSettler,
+  plotCost, plotProblem, roadPrice, roadProblem, sendExpedition, setCrop, setRecipe, setSquad, shortfall, siteProblem, study, studyProblem, trainCaptain, trainCaptains, upgrade, welcomeSettler,
 } from '../game/commands';
 import { BUILDINGS, CLAN_COLOURS, TECH_IDS } from '../game/data';
 import { ownedProvinces, seasonOf } from '../game/rules';
 import { deserialise, draftOf, newGame, newGamePlus, saveLocal, serialise } from '../game/state';
-import type { BattleCause, BattleEvent, BuildingId, CropId, ExpeditionId, FormationId, GameState, GearSlot, GoodId, RecipeId, Result, TechId } from '../game/types';
+import { runSteward } from '../game/steward';
+import type { AutoJob, BattleCause, BattleEvent, BuildingId, CropId, ExpeditionId, FormationId, GameState, GearSlot, GoodId, RecipeId, Result, TechId } from '../game/types';
 import { advanceVillage, STEP } from '../game/villageSim';
 import { layoutOf, Overlay, tileAt, tileX, tileY } from '../game/world';
 import { BattleRenderer } from '../render/battleRenderer';
 import type { SpriteAtlas } from '../render/spriteAtlas';
 import { VillageRenderer } from '../render/villageRenderer';
 import type { VillageView } from '../render/villageRenderer';
+import { autoButton, autoPanel } from './autoPanel';
 import { almanacPanel, settingsPanel } from './almanacPanel';
 import { battleOrders, battleReport, battleTop } from './battleUi';
 import type { BattleView } from './battleUi';
@@ -44,10 +46,13 @@ const PANELS: Record<PanelId, { title: string; html: (p: Page) => string; wide?:
   clans: { title: 'Clans', html: clansPanel, wide: true },
   almanac: { title: 'Guide', html: almanacPanel },
   settings: { title: 'Setup', html: settingsPanel },
+  auto: { title: 'Auto', html: autoPanel },
   building: { title: '', html: buildingPanel },
   villager: { title: '', html: villagerPanel },
 };
 const SAVE_EVERY = 20;
+/** Village seconds between the steward's rounds. */
+const STEWARD_EVERY = 2;
 /** Longest stretch simulated in one frame; a tab left asleep simply waits. */
 const CATCH_UP = 0.25;
 
@@ -66,6 +71,7 @@ export class App {
   private owedBattle = 0;
   private untilSave = SAVE_EVERY;
   private untilPaint = 0;
+  private untilSteward = STEWARD_EVERY;
   private stroke: { from: number; line: number[] } | null = null;
   private last = 0;
   private starting: { colour: string } | null = null;
@@ -78,7 +84,7 @@ export class App {
       <canvas id="village" tabindex="0" aria-label="Village map"></canvas>
       <div id="hud">
         <div id="top"></div>
-        <div id="left"><section id="goal" aria-label="Goal"></section></div>
+        <div id="left"><section id="goal" aria-label="Goal"></section><div id="auto"></div></div>
         <canvas id="mini" aria-label="Minimap"></canvas>
         <div id="raid"></div>
         <aside id="panel" hidden><header><button type="button" class="back" data-act="back" hidden><span aria-hidden="true">‹</span> Back</button><h2></h2><button type="button" class="close" data-act="close" aria-label="Close">✕</button></header><div id="body"></div></aside>
@@ -342,6 +348,8 @@ export class App {
       case 'done': view.tool = { kind: 'none' }; this.stroke = null; view.panel = 'build'; break;
 
       case 'assign': this.run(assign(s, id, b === '' ? null : Number(b))); break;
+      case 'train': this.run(trainCaptain(s, id), 'clash'); break;
+      case 'trainAll': this.run(trainCaptains(s), 'clash'); break;
       case 'assignBest': this.run(assignBest(s, id)); break;
       case 'crop': this.run(setCrop(s, id, b as CropId)); break;
       case 'recipe': this.run(setRecipe(s, id, b === '' ? null : (b as RecipeId))); break;
@@ -383,6 +391,13 @@ export class App {
       case 'defend': if (s.raid) this.beginBattle({ kind: 'raid', clan: s.raid.clan }); break;
       case 'payRaid': this.run(payRaiders(s), 'coin'); break;
 
+      case 'autoOn':
+        this.state = { ...s, auto: { ...s.auto, on: !s.auto.on } };
+        this.untilSteward = 0;
+        audio.play('bell');
+        break;
+      case 'autoJob': this.state = { ...s, auto: { ...s.auto, [a as AutoJob]: !s.auto[a as AutoJob] } }; audio.play('click'); break;
+      case 'autoReserve': this.state = { ...s, auto: { ...s.auto, reserve: id } }; audio.play('click'); break;
       case 'setting': this.toggle(a as keyof GameState['settings']); break;
       case 'colour': this.state = { ...s, clanColour: a }; break;
       case 'export': view.saveText = ''; queueMicrotask(() => { const box = this.at('save-text') as HTMLTextAreaElement | null; if (box) { box.value = serialise(this.state); box.select(); } }); break;
@@ -530,6 +545,8 @@ export class App {
         this.before = this.state;
         this.state = state;
         this.owed -= steps * STEP;
+        this.untilSteward -= steps * STEP;
+        if (this.untilSteward <= 0) this.steward();
         this.village.note(events, now);
         for (const e of events) {
           if (e.kind === 'notice') this.toast(e.text, e.tone);
@@ -551,6 +568,14 @@ export class App {
     seen.tool = view.tool.kind === 'road' ? { kind: 'road', line: this.stroke?.line ?? [], bad: this.stroke ? this.roadCost(this.stroke.line) > this.state.coins : false } : view.tool;
     this.village.draw(this.state, seen, now);
     if (this.untilPaint <= 0) this.paint();
+  }
+
+  private steward(): void {
+    this.untilSteward = STEWARD_EVERY;
+    if (!this.state.auto.on) return;
+    const { state, news } = runSteward(this.state);
+    this.state = state;
+    if (news.length) this.view.news = [...news.reverse(), ...this.view.news].slice(0, 12);
   }
 
   private steer(dt: number): void {
@@ -576,6 +601,7 @@ export class App {
     render(this.at('top'), topBar(s, v));
     render(this.at('dock'), dock(s, v, TECH_IDS.some((t) => studyProblem(s, t) === null)));
     render(this.at('goal'), goalCard(s, v));
+    render(this.at('auto'), autoButton(s, v.panel === 'auto'));
     render(this.at('raid'), v.panel ? '' : raidCard(s));
     this.map.draw(s, this.village.viewCorners());
     const panel = this.at('panel');

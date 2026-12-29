@@ -62,6 +62,7 @@ export function newGame(seed: number, clanName = 'Hinata', clanColour = CLAN_COL
     records: [],
     totals: { sales: 0, earned: 0, made: {}, expeditions: 0, requests: 0, battlesWon: 0, battlesLost: 0 },
     settings: { sfx: true, music: false, sheetArt: true, autoSkills: false },
+    auto: { on: false, reserve: 100, work: true, captains: true, settle: true, trade: true, study: true, build: true, upgrade: true, land: true, trips: true, festival: true, raids: false },
   };
   const manor = newBuilding(state.nextId++, 'manor', 38, 40);
   const house = newBuilding(state.nextId++, 'house', 35, 40);
@@ -77,6 +78,7 @@ export function newGamePlus(old: GameState): GameState {
   next.coins += 600 * old.cycle;
   next.techs = old.techs.filter((t) => TECHS[t].requires.length === 0);
   next.settings = { ...old.settings };
+  next.auto = { ...old.auto };
   next.records = old.records;
   const veterans = [...old.villagers].sort((a, b) => b.level - a.level).slice(0, 2);
   veterans.forEach((v, i) => {
@@ -111,6 +113,7 @@ export function draftOf(state: GameState): GameState {
     records: state.records.slice(),
     totals: { ...state.totals, made: { ...state.totals.made } },
     settings: { ...state.settings },
+    auto: { ...state.auto },
   };
 }
 
@@ -206,6 +209,7 @@ export function deserialise(text: string): GameState {
   state.tiles = unpackTiles(raw.tiles as string);
   state.stock = { ...emptyStock(), ...readGoods(raw.stock) };
   state.settings = overlay(fresh.settings, isObject(raw.settings) ? raw.settings : {});
+  state.auto = overlay(fresh.auto, isObject(raw.auto) ? raw.auto : {});
   const totals = isObject(raw.totals) ? raw.totals : {};
   state.totals = { ...overlay(fresh.totals, totals), made: readGoods(totals.made) };
   state.plots = fresh.plots.map((open, i) => open || (Array.isArray(raw.plots) && raw.plots[i] === true));

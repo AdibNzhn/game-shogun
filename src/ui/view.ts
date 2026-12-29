@@ -3,7 +3,7 @@ import type { BuildingId, ExpeditionId, GameState, GearSlot, TechId } from '../g
 import type { RankingId } from '../game/rankings';
 import type { Sprite, SpriteAtlas } from '../render/spriteAtlas';
 
-export type PanelId = 'build' | 'people' | 'trade' | 'study' | 'journeys' | 'clans' | 'almanac' | 'settings' | 'building' | 'villager';
+export type PanelId = 'build' | 'people' | 'trade' | 'study' | 'journeys' | 'clans' | 'almanac' | 'settings' | 'auto' | 'building' | 'villager';
 export type Tool = { kind: 'none' } | { kind: 'build'; id: BuildingId } | { kind: 'road' } | { kind: 'clear' };
 export type BuildTab = 'farm' | 'work' | 'shop' | 'town' | 'garden';
 export type AlmanacTab = 'goods' | 'combos' | 'war' | 'gear' | 'chronicle' | 'guide';
@@ -31,6 +31,8 @@ export interface View {
   /** Key of a button waiting for its second press. */
   sure: string | null;
   saveText: string | null;
+  /** What the steward has done lately, newest first. */
+  news: string[];
   goalOpen: boolean;
   speed: number;
   /** False when the browser will not store saves. */
@@ -39,7 +41,7 @@ export interface View {
 
 export const newView = (): View => ({
   panel: null, trail: [], tool: { kind: 'none' }, building: null, villager: null, buildTab: 'farm', peopleTab: 'all', rankBy: 'strength', shown: 40, almanacTab: 'guide',
-  tech: null, clan: null, site: null, party: [], slot: null, sure: null, saveText: null, goalOpen: true, speed: 1, canSave: true,
+  tech: null, clan: null, site: null, party: [], slot: null, sure: null, saveText: null, news: [], goalOpen: true, speed: 1, canSave: true,
 });
 
 export interface Page {

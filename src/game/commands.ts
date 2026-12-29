@@ -320,6 +320,67 @@ export function assignBest(state: GameState, buildingId: number): Result {
   return assign(state, free.reduce((a, v) => (v.stats[stat] > a.stats[stat] ? v : a)).id, buildingId);
 }
 
+/**
+ * Put a captain in the dojo. Someone training there who leads no squad makes way,
+ * and the captain's old post goes to them or to the best free villager.
+ */
+export function trainCaptain(state: GameState, villagerId: number): Result {
+  const dojos = state.buildings.filter((b) => b.kind === 'dojo');
+  if (!dojos.length) return no(state.techs.includes('drill') ? 'Build a dojo first.' : 'Study weapon drill, then build a dojo.');
+  const v = state.villagers.find((o) => o.id === villagerId);
+  if (!v) return no('That villager is gone.');
+  if (dojos.some((b) => b.id === v.workId)) return no(`${v.name} already trains there.`);
+  const crewOf = (b: Building): Villager[] => state.villagers.filter((o) => o.workId === b.id);
+  let dojo = dojos.find((b) => crewOf(b).length < BUILDINGS.dojo.workers);
+  let out: Villager | undefined;
+  if (!dojo) {
+    dojo = dojos.find((b) => crewOf(b).some((o) => !o.squad));
+    out = dojo && crewOf(dojo).find((o) => !o.squad);
+    if (!dojo || !out) return no('The dojo is full of captains. Release one, or build another dojo.');
+  }
+  const steps: [number, number | null][] = [];
+  if (out) steps.push([out.id, null]);
+  steps.push([v.id, dojo.id]);
+  let text = `${v.name} trains at the dojo.`;
+  if (v.workId !== null) {
+    const post = state.buildings.find((b) => b.id === v.workId) as Building;
+    const { stat, name } = BUILDINGS[post.kind];
+    const free = state.villagers.filter((o) => o.workId === null && o.id !== v.id && o.task.kind !== 'away');
+    const heir = out ?? (free.length ? free.reduce((a, o) => (o.stats[stat] > a.stats[stat] ? o : a)) : undefined);
+    if (heir) {
+      steps.push([heir.id, post.id]);
+      text += ` ${heir.name} takes over the ${name.toLowerCase()}.`;
+    }
+  }
+  let s = state;
+  for (const [who, where] of steps) {
+    const r = assign(s, who, where);
+    if (!r.ok) return r;
+    s = r.state;
+  }
+  return { ok: true, state: s, text };
+}
+
+/** Fill the dojo with captains, those with most to learn first. */
+export function trainCaptains(state: GameState): Result {
+  const dojos = new Set(state.buildings.filter((b) => b.kind === 'dojo').map((b) => b.id));
+  if (!dojos.size) return no(state.techs.includes('drill') ? 'Build a dojo first.' : 'Study weapon drill, then build a dojo.');
+  const captains = state.villagers.filter((v) => v.squad);
+  if (!captains.length) return no('No captains yet. Open a villager and give them a squad.');
+  const waiting = captains.filter((v) => (v.workId === null || !dojos.has(v.workId)) && v.task.kind !== 'away').sort((a, b) => a.level - b.level || a.id - b.id);
+  if (!waiting.length) return no('Every captain is training already.');
+  let s = state;
+  const sent: string[] = [];
+  let why = '';
+  for (const v of waiting) {
+    const r = trainCaptain(s, v.id);
+    if (!r.ok) { why = r.why; break; }
+    s = r.state;
+    sent.push(v.name);
+  }
+  return sent.length ? { ok: true, state: s, text: `${sent.join(', ')} ${sent.length > 1 ? 'train' : 'trains'} at the dojo.` } : no(why);
+}
+
 export const giftValue = (good: GoodId): number => Math.round(GOODS[good].price * 0.9);
 
 /** Hand a villager three of something from the store. They grow by its worth. */

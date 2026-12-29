@@ -20,6 +20,7 @@ npm test         # rules, saves, pathfinding, battles
 | `src/game/state.ts` | New game, New Game+, saving, loading and migrations |
 | `src/game/commands.ts` | What the player can do. Each takes a state and returns a new one, or the reason it refused |
 | `src/game/villageSim.ts`, `dailyLife.ts` | Work, porters, travellers, sales; then what happens each night |
+| `src/game/steward.ts` | Auto: which jobs it can take over, what it builds and in what order, using the player's own commands |
 | `src/game/campaign.ts`, `battleSim.ts` | Diplomacy, raids, armies; then the seeded battle simulation |
 | `src/game/world.ts`, `pathfinding.ts` | Terrain, plots, cached layout, A* |
 | `src/render/` | Sprite atlas, code-drawn art, village, battle and campaign pictures |
