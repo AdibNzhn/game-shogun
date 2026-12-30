@@ -1,4 +1,5 @@
 /** Provinces, diplomacy, raids, and turning a quarrel into a BattleSetup. */
+import { joinNamed } from './arrivals';
 import { BEASTS, BUILDINGS, CLANS, GEAR, ISLE_IDS, MELAYU_IDS, MELAYU_UNITS, MELAYU_WEATHER, NEIGHBOURS, RANKS, ROYAL_CITY, SEASON_WEATHER, WEATHER_IDS } from './data';
 import { challengeLevel, challengeReward, CHALLENGES } from './challenges';
 import { pick, pickWeighted, rand, randInt } from './rng';
@@ -231,6 +232,7 @@ export function settleBattle(state: GameState, cause: BattleCause, battle: Battl
       const betrayed = abroad && isAlly(state, cause.clan);
       for (const n of abroad ? MELAYU_IDS : NEIGHBOURS[cause.clan]) if (n !== 'home' && !s.provinces[n].owned) s.provinces[n].relation = Math.max(-100, s.provinces[n].relation - (betrayed ? 60 : 8));
       if (betrayed) spoils.lines.push('They called you a friend. The other houses have heard.');
+      if (s.lesson === null) spoils.lines.push(joinNamed(s, def.province, level * 0.6, 0.6));
       s.log.unshift({ day: s.day, text: `${def.province} taken from ${houseOf(cause.clan)}.`, tone: 'good' });
     } else {
       p.relation = Math.max(-100, p.relation - 20);
@@ -384,7 +386,7 @@ export function askPledge(state: GameState, clan: string): Result {
   const s = draftOf(state);
   s.provinces[clan].owned = true;
   s.renown += 10 + threat(state, clan) * 3;
-  const text = `${CLANS[clan].name} pledges ${CLANS[clan].province} to you.`;
+  const text = `${CLANS[clan].name} pledges ${CLANS[clan].province} to you.${s.lesson === null ? ` ${joinNamed(s, CLANS[clan].province, threat(state, clan) * 0.6, 0.4)}` : ''}`;
   s.log.unshift({ day: s.day, text, tone: 'good' });
   return { ok: true, state: s, text };
 }

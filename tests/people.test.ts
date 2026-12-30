@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buyPlot, crowd, farewell, farewellProblem, landLeft, plotCost, plotProblem, settlerProblem, welcomeSettler } from '../src/game/commands';
-import { BUILDINGS, GOALS, HANDS, PLOT_COSTS, RANKS } from '../src/game/data';
+import { BUILDINGS, GOALS, PLOT_COSTS, RANKS } from '../src/game/data';
 import { bedCount, roomFor } from '../src/game/rules';
 import { deserialise, newBuilding, newGame, newVillager, serialise } from '../src/game/state';
 import { runSteward } from '../src/game/steward';
@@ -27,14 +27,13 @@ describe('a small village', () => {
 
   it('has more room the higher it stands, and never very much', () => {
     for (let r = 1; r < RANKS.length; r++) expect(RANKS[r].people).toBeGreaterThan(RANKS[r - 1].people);
-    expect(RANKS[RANKS.length - 1].people).toBe(100);
-    for (const g of GOALS) if (g.check.kind === 'villagers') expect(g.check.count).toBeLessThanOrEqual(50);
-    expect(HANDS).toBeGreaterThan(1);
+    expect(RANKS[RANKS.length - 1].people).toBe(150);
+    for (const g of GOALS) if (g.check.kind === 'villagers') expect(g.check.count).toBeLessThanOrEqual(70);
   });
 
   it('turns settlers away when it is full, beds or no beds', () => {
     const s = { ...newGame(5), coins: 1e5 };
-    for (let i = 0; i < 14; i++) s.buildings.push(newBuilding(s.nextId++, 'house', 10 + i * 2, 10));
+    for (let i = 0; i < 20; i++) s.buildings.push(newBuilding(s.nextId++, 'house', 10 + i * 2, 10));
     let now: GameState = s;
     while (settlerProblem(now) === null) {
       const r = welcomeSettler(now);
@@ -57,17 +56,17 @@ describe('a small village', () => {
   });
 
   it('thins a crowd down to its room and keeps captains, heroes and workers', () => {
-    const s = packed(140);
+    const s = packed(190);
     s.villagers.slice(0, 8).forEach((v) => { v.squad = true; });
     s.villagers[8].hero = 'damak';
     s.buildings.push(newBuilding(900, 'paddy', 44, 44));
     s.villagers[9].workId = 900;
     const r = farewell(s, crowd(s));
     if (!r.ok) throw new Error(r.why);
-    expect(r.state.villagers).toHaveLength(100);
+    expect(r.state.villagers).toHaveLength(150);
     expect(r.state.villagers.slice(0, 10).map((v) => v.id)).toEqual(s.villagers.slice(0, 10).map((v) => v.id));
     expect(crowd(r.state)).toHaveLength(0);
-    expect(advanceVillage(r.state, 48).state.villagers).toHaveLength(100);
+    expect(advanceVillage(r.state, 48).state.villagers).toHaveLength(150);
   });
 
   it('loads older saves without losing anyone, and with one worker at a one-worker post', () => {

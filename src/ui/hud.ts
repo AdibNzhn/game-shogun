@@ -81,5 +81,5 @@ export function raidCard(s: GameState, v: View): string {
 }
 
 export function toolBar(title: string, note: string, bad: boolean, place: boolean): string {
-  return `<span class="what"><b>${title}</b><small class="${bad ? 'lack' : ''}">${note}</small><small class="mouse">Right-click to stop, right-drag to move the map.</small></span>${when(place, () => button('confirmPlace', 'Place here', { cls: 'btn main', off: bad ? note.replace(/<[^>]*>/g, '') : null }))}${button('done', 'Done', { cls: 'btn' })}`;
+  return `<span class="what"><b>${title}</b><small class="${bad ? 'lack' : ''}">${note}</small><small class="mouse">Right-click to stop, right-drag to move the map.</small></span>${when(place, () => button('turn', 'Turn', { cls: 'btn', label: 'Turn the building to face the other way' }) + button('confirmPlace', 'Place here', { cls: 'btn main', off: bad ? note.replace(/<[^>]*>/g, '') : null }))}${button('done', 'Done', { cls: 'btn' })}`;
 }

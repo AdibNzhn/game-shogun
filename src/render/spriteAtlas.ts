@@ -39,6 +39,7 @@ export class SpriteAtlas {
   private readonly frames = new Map<string, { sheet: HTMLCanvasElement; frame: Frame }>();
   private readonly cache = new Map<string, Sprite>();
   private readonly urls = new Map<string, string>();
+  private readonly mirrors = new WeakMap<Sprite, Sprite>();
   private useSheets = true;
   /** Whether the project has any sheets; without one the setting is hidden. */
   readonly hasSheets = Object.keys(SHEETS).length > 0;
@@ -114,6 +115,22 @@ export class SpriteAtlas {
       if (season === 'winter') snow(drawn.px, 3);
       return drawn;
     });
+  }
+
+  /** The same picture seen in a mirror, for buildings turned to face left. */
+  mirrored(sprite: Sprite): Sprite {
+    const known = this.mirrors.get(sprite);
+    if (known) return known;
+    const image = document.createElement('canvas');
+    image.width = sprite.image.width;
+    image.height = sprite.image.height;
+    const ctx = image.getContext('2d') as CanvasRenderingContext2D;
+    ctx.translate(image.width, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(sprite.image, 0, 0);
+    const made = { ...sprite, image, ax: sprite.w - sprite.ax };
+    this.mirrors.set(sprite, made);
+    return made;
   }
 
   tree(kind: TreeKind, season: SeasonId, variant: number): Sprite {

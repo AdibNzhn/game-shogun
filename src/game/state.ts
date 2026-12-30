@@ -1,9 +1,11 @@
 /** Creating, copying, saving, loading and migrating a game. */
 import {
-  BUILDINGS, CLAN_COLOURS, CLAN_IDS, CLANS, CROPS, EXPEDITIONS, FAMILY_NAMES, FORMATIONS, GEAR, GIVEN_NAMES, GOOD_IDS, GOODS, RECIPES, TECHS, TRAIT_IDS, TRAITS,
+  BUILDINGS, CLAN_COLOURS, CLAN_IDS, CLANS, CROPS, EXPEDITIONS, FAMILY_NAMES, FORMATIONS, GEAR, GIVEN_NAMES, GOOD_IDS, GOODS, RANKS, RECIPES, TECHS, TRAIT_IDS, TRAITS,
 } from './data';
 import { CHALLENGE_IDS, CHALLENGES } from './challenges';
+import { asCommon, CALLINGS, retrain } from './callings';
 import { HEROES } from './heroes';
+import { rankOf } from './rules';
 import { pick, rand, randInt } from './rng';
 import type { Building, BuildingId, ChallengeId, ExpeditionId, GameState, GearSlot, GoodId, HeroId, ProvinceState, StatId, Villager } from './types';
 import { HOME_PLOT, TILES, startingTiles, WORLD } from './world';
@@ -17,7 +19,7 @@ const BEFORE_KEY = 'shogun-hamlet:before-refit';
 
 export function newBuilding(id: number, kind: BuildingId, x: number, y: number): Building {
   const crop = kind === 'paddy' ? 'rice' : kind === 'field' ? 'buckwheat' : null;
-  return { id, kind, x, y, level: 1, input: {}, output: {}, progress: 0, crop, recipe: null, making: null, earned: 0 };
+  return { id, kind, x, y, level: 1, input: {}, output: {}, progress: 0, crop, recipe: null, making: null, earned: 0, flip: false };
 }
 
 export function newVillager(state: GameState, homeId: number, x: number, y: number, skilled = 0): Villager {
@@ -36,7 +38,7 @@ export function newVillager(state: GameState, homeId: number, x: number, y: numb
     if (second !== first) traits.push(second);
   }
   return {
-    id: state.nextId++, name, look: randInt(state, 0, 1 << 24), x, y, path: [], leg: 0, dir: 1, homeId, workId: null,
+    id: state.nextId++, name, calling: null, from: null, look: randInt(state, 0, 1 << 24), x, y, path: [], leg: 0, dir: 1, homeId, workId: null,
     stats: { might: stat(), agility: stat(), wit: stat(), craft: stat() },
     level: 1, xp: 0, stamina: 100, traits, hero: null,
     gear: { weapon: null, armor: null, mount: null, pet: null },
@@ -70,12 +72,16 @@ export function newGame(seed: number, clanName = 'Hinata', clanColour = CLAN_COL
     challenge: null, beaten: {}, visitor: null, lesson: null,
     settings: { sfx: true, music: false, sheetArt: true, autoSkills: false },
     auto: { on: false, reserve: 100, work: true, captains: true, settle: true, trade: true, study: true, build: true, upgrade: true, land: true, trips: true, festival: true, raids: false },
-    asIs: false,
+    asIs: false, famed: 0,
   };
   const manor = newBuilding(state.nextId++, 'manor', 38, 40);
   const house = newBuilding(state.nextId++, 'house', 35, 40);
   state.buildings.push(manor, house);
-  for (let i = 0; i < 5; i++) state.villagers.push(newVillager(state, i < 3 ? manor.id : house.id, 36 + i, 42));
+  // Three people with names, and two pairs of hands.
+  for (let i = 0; i < 5; i++) {
+    const v = newVillager(state, i < 4 ? manor.id : house.id, 36 + i, 42);
+    state.villagers.push(i < 3 ? v : asCommon(v));
+  }
   return state;
 }
 
@@ -88,10 +94,10 @@ export function newGamePlus(old: GameState): GameState {
   next.settings = { ...old.settings };
   next.auto = { ...old.auto };
   next.records = old.records;
-  const veterans = [...old.villagers].sort((a, b) => b.level - a.level).slice(0, 2);
+  const veterans = old.villagers.filter((v) => !v.calling).sort((a, b) => b.level - a.level).slice(0, 2);
   veterans.forEach((v, i) => {
     const slot = next.villagers[i];
-    next.villagers[i] = { ...slot, name: v.name, look: v.look, stats: { ...v.stats }, level: Math.max(1, Math.floor(v.level / 2)), traits: [...v.traits], hero: v.hero, gear: { ...v.gear } };
+    next.villagers[i] = { ...slot, name: v.name, from: v.from, look: v.look, stats: { ...v.stats }, level: Math.max(1, Math.floor(v.level / 2)), traits: [...v.traits], hero: v.hero, gear: { ...v.gear } };
   });
   next.log = [{ day: 0, text: `Cycle ${next.cycle}. Two veterans walk beside you, and the rival clans have grown.`, tone: 'plain' }];
   return next;
@@ -261,6 +267,8 @@ export function deserialise(text: string): GameState {
       homeId: ids.has(made.homeId) ? made.homeId : manor.id,
       stats: Object.fromEntries((['might', 'agility', 'wit', 'craft'] as StatId[]).map((s) => [s, num(stats[s], 4)])) as Record<StatId, number>,
       traits: made.traits.filter((t) => t in TRAITS),
+      calling: typeof v.calling === 'string' && v.calling in CALLINGS ? (v.calling as Villager['calling']) : null,
+      from: typeof v.from === 'string' ? v.from : null,
       hero: typeof v.hero === 'string' && v.hero in HEROES ? (v.hero as Villager['hero']) : null,
       gear: Object.fromEntries(slots.map((s) => [s, typeof gear[s] === 'string' && GEAR[gear[s]]?.slot === s ? gear[s] : null])) as Villager['gear'],
       deeds: { hours: num(deeds.hours, 0), hauled: num(deeds.hauled, 0), sold: num(deeds.sold, 0), wins: num(deeds.wins, 0) },
@@ -280,6 +288,14 @@ export function deserialise(text: string): GameState {
     crews.set(v.workId, n);
     if (n > BUILDINGS[(state.buildings.find((b) => b.id === v.workId) as Building).kind].workers) v.workId = null;
   }
+  // Everybody had a name once. Heroes, captains and the most practised keep theirs.
+  if (!list(raw.villagers).some((v) => 'calling' in v)) {
+    const weight = (v: Villager): number => (v.hero ? 1e6 : 0) + (v.squad ? 1e5 : 0) + v.level * 10 + Object.values(v.gear).filter(Boolean).length;
+    const keep = new Set([...state.villagers].sort((a, b) => weight(b) - weight(a) || a.id - b.id).slice(0, RANKS[rankOf(state.renown)].names).map((v) => v.id));
+    state.villagers = state.villagers.map((v) => (keep.has(v.id) || v.hero || v.squad ? v : asCommon(v)));
+  }
+  for (const v of state.villagers) retrain(state, v);
+  if (typeof raw.famed !== 'number') state.famed = rankOf(state.renown);
   state.travellers = [];
   state.techs = state.techs.filter((t) => t in TECHS);
   state.gear = Object.fromEntries(Object.entries(state.gear).filter(([g, n]) => g in GEAR && num(n, 0) > 0));

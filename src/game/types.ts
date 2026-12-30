@@ -270,6 +270,8 @@ export interface RankDef {
   plots: number;
   /** The most villagers that settle in a place of this standing. */
   people: number;
+  /** How many of them may be people with names. */
+  names: number;
 }
 
 export type GoalCheck =
@@ -302,6 +304,8 @@ export interface Building {
   /** Recipe in progress. */
   making: RecipeId | null;
   earned: number;
+  /** Turned to face left instead of right. Looks only. */
+  flip: boolean;
 }
 
 export type Task =
@@ -335,8 +339,16 @@ export interface Deeds {
   wins: number;
 }
 
+/** What the common folk do, and go by. */
+export type CallingId =
+  | 'porter' | 'farmer' | 'woodcutter' | 'miner' | 'miller' | 'sawyer' | 'smith' | 'brewer' | 'armourer' | 'teaSeller' | 'innkeeper' | 'merchant' | 'scholar' | 'groom' | 'keeper';
+
 export interface Villager extends Walker {
   name: string;
+  /** Set for common folk, whose name and strengths follow their post. Null for people with a name of their own. */
+  calling: CallingId | null;
+  /** Where somebody with a name came from, when it was not here. */
+  from: string | null;
   look: number;
   homeId: number;
   workId: number | null;
@@ -548,6 +560,8 @@ export interface GameState {
   auto: AutoPlan;
   /** The player chose to keep a village larger than today's rules allow. */
   asIs: boolean;
+  /** The highest rank whose fame has already brought somebody. */
+  famed: number;
 }
 
 /** What a player command returns: the next state, or why nothing happened. */

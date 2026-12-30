@@ -6,6 +6,7 @@
  * changes; each frame culls it to the screen and merges in whoever is walking.
  */
 import { saddleHeight } from './proceduralMounts';
+import { CALLINGS } from '../game/callings';
 import { BUILDINGS } from '../game/data';
 import { HEROES } from '../game/heroes';
 import { hash2 } from '../game/rng';
@@ -48,6 +49,8 @@ export interface VillageView {
   /** Somebody the camera stays with, and since when. */
   track: { id: number; since: number } | null;
   hoverPlot: number;
+  /** What is being placed faces left. */
+  flip: boolean;
   weather: WeatherId;
   /** The state one step ago and how far we are past it, for smooth walking. */
   before: GameState;
@@ -407,7 +410,8 @@ export class VillageRenderer {
   }
 
   private spriteFor(b: Building, season: SeasonId): Sprite {
-    return this.atlas.building(b.kind, season, b.crop ? cropStage(b) : 0, b.crop ?? 'rice');
+    const sprite = this.atlas.building(b.kind, season, b.crop ? cropStage(b) : 0, b.crop ?? 'rice');
+    return b.flip ? this.atlas.mirrored(sprite) : sprite;
   }
 
   /** Where a building's anchor pixel goes, centring sheet art on its footprint. */
@@ -598,7 +602,8 @@ export class VillageRenderer {
       ctx.ellipse(cx, cy - lift * LIFT, (glow.radius + 0.5) * TILE_W * 0.71, (glow.radius + 0.5) * TILE_H * 0.71, 0, 0, 7);
       ctx.stroke();
     }
-    const sprite = moving ? this.spriteFor(moving, season) : this.atlas.building(kind, season, 1, kind === 'field' ? 'buckwheat' : 'rice');
+    const plain = this.atlas.building(kind, season, moving ? (moving.crop ? cropStage(moving) : 0) : 1, moving?.crop ?? (kind === 'field' ? 'buckwheat' : 'rice'));
+    const sprite = view.flip ? this.atlas.mirrored(plain) : plain;
     const [px, py] = this.footOf({ kind, x, y }, sprite);
     ctx.globalAlpha = 0.72;
     ctx.drawImage(sprite.image, px - sprite.ax, py - sprite.ay - lift * LIFT);
@@ -866,7 +871,8 @@ export const cropStage = (b: Building): number => {
 };
 
 export function villagerLook(v: Villager, pose: Pose): WalkerLook {
-  const l = looksOf(v.look);
+  const own = looksOf(v.look);
+  const l = v.calling ? { ...own, robe: CALLINGS[v.calling].robe, hat: CALLINGS[v.calling].hat } : own;
   const armour = v.gear.armor ? GEAR[v.gear.armor].tint : undefined;
   const stealthy = v.gear.weapon !== null && GEAR[v.gear.weapon].unit === 'ninja';
   const home = v.hero ? HEROES[v.hero] : null;

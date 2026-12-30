@@ -3,6 +3,7 @@
  * It only ever uses the player's own commands, so it pays every price and obeys every rule,
  * and it never pulls anything down, changes gear or spends below the coins it was told to keep.
  */
+import { atPost, called } from './callings';
 import * as command from './commands';
 import type { Price } from './commands';
 import { maxSquads, payRaiders } from './campaign';
@@ -121,7 +122,7 @@ const JOBS: Record<AutoJob, (d: Desk) => void> = {
     const party = free.slice(0, 2);
     const skill = party.reduce((n, v) => n + v.level + v.stats.agility, 0) / 2;
     const site = [...EXPEDITION_IDS].reverse().find((e) => EXPEDITIONS[e].rank <= rankOf(s.renown) && EXPEDITIONS[e].danger - skill * 0.008 < 0.2);
-    if (site) d.do(command.sendExpedition(s, site, party.map((v) => v.id)), `${party.map((v) => v.name).join(' and ')} left for ${EXPEDITIONS[site].name}.`);
+    if (site) d.do(command.sendExpedition(s, site, party.map((v) => v.id)), `${party.map(called).join(' and ')} left for ${EXPEDITIONS[site].name}.`);
   },
   festival(d) {
     const price = command.festivalPrice(d.s);
@@ -182,14 +183,15 @@ function fillPosts(d: Desk): void {
     const least = d.s.buildings.filter((b) => crew.has(b.id) && b.kind !== 'dojo' && !(hungry && b.crop) && ((running.get(b.kind) ?? 0) > 1))
       .sort((a, b) => (running.get(b.kind) ?? 0) - (running.get(a.kind) ?? 0) || a.level - b.level || b.id - a.id)[0];
     const v = least && d.s.villagers.find((o) => o.workId === least.id && atHome(o));
-    if (v) d.do(command.assign(d.s, v.id, null), `${v.name} left the ${lower(BUILDINGS[least.kind].name)} to carry goods.`);
+    if (v) d.do(command.assign(d.s, v.id, null), `${called(v)} left the ${lower(BUILDINGS[least.kind].name)} to carry goods.`);
     return;
   }
   for (const { b } of open.slice(0, 4)) {
     if (free.length <= portersWanted(d.s)) return;
     const { stat, name } = BUILDINGS[b.kind];
-    const best = free.reduce((a, v) => (workPower(v, stat) > workPower(a, stat) ? v : a));
-    if (d.do(command.assign(d.s, best.id, b.id), `${best.name} works at the ${lower(name)}.`)) free = free.filter((v) => v.id !== best.id);
+    const worth = (v: Villager): number => workPower(atPost(v, b.kind), stat);
+    const best = free.reduce((a, v) => (worth(v) > worth(a) ? v : a));
+    if (d.do(command.assign(d.s, best.id, b.id), `${called(best)} works at the ${lower(name)}.`)) free = free.filter((v) => v.id !== best.id);
   }
 }
 
@@ -198,7 +200,7 @@ function muster(d: Desk): void {
   const { s } = d;
   const led = s.villagers.filter((v) => v.squad).length;
   if (led >= maxSquads(s) || s.villagers.length < 7 + led) return;
-  const pick = s.villagers.filter((v) => !v.squad && atHome(v)).sort((a, b) => squadPower(heroSpecOf(s, b)) - squadPower(heroSpecOf(s, a)))[0];
+  const pick = s.villagers.filter((v) => !v.calling && !v.squad && atHome(v)).sort((a, b) => squadPower(heroSpecOf(s, b)) - squadPower(heroSpecOf(s, a)))[0];
   if (pick && armoury(d, pick, 'weapon')) d.do(command.setSquad(d.s, pick.id, true), `${pick.name} leads a squad.`);
 }
 
@@ -287,7 +289,7 @@ function raise(d: Desk): void {
     const site = closeSite(d, kind);
     if (!site) continue;
     if (d.purse < command.buildPrice(d.s, kind, ...site).coins) return;
-    if (!d.do(command.build(d.s, kind, ...site), `Built a ${lower(BUILDINGS[kind].name)}.`)) continue;
+    if (!d.do(command.build(d.s, kind, ...site, command.facesLeft(d.s, kind, ...site)), `Built a ${lower(BUILDINGS[kind].name)}.`)) continue;
     if (kind === 'field') plantField(d);
     return;
   }

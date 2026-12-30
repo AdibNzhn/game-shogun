@@ -8,10 +8,10 @@ import { employ, findSite } from './steward';
 import type { Building, BuildingId, GameState, Result } from './types';
 import { HIGHWAY_Y, HOME_PLOT, layoutOf, Overlay, PLOTS_ACROSS, plotOf, sizeOf, startingTiles, tileAt, tileX, tileY, WORLD } from './world';
 
-/** What a full village of a hundred can keep running. Smaller ones keep a share. */
+/** What a full village of a hundred and fifty can keep running. Smaller ones keep a share. */
 const ENOUGH: Partial<Record<BuildingId, number>> = {
-  paddy: 26, field: 9, mill: 6, teaShop: 6, lumberCamp: 4, sawmill: 3, mine: 2, smithy: 2, brewery: 2, inn: 2, armory: 2, market: 2,
-  studyHall: 2, stable: 1, shrine: 2, dojo: 3, storehouse: 4, watchtower: 4,
+  paddy: 38, field: 13, mill: 8, teaShop: 9, lumberCamp: 6, sawmill: 5, mine: 3, smithy: 3, brewery: 4, inn: 4, armory: 3, market: 3,
+  studyHall: 3, stable: 1, shrine: 2, dojo: 3, storehouse: 5, watchtower: 5,
 };
 
 const landOf = (s: GameState): number => s.plots.filter(Boolean).length;
@@ -56,7 +56,7 @@ function choose(kind: BuildingId, all: Building[], plots: boolean[], home: Build
       have += beds;
       count++;
     }
-  } else if (ENOUGH[kind] !== undefined) count = Math.min(all.length, Math.ceil((ENOUGH[kind] as number) * Math.min(1, people / 100)));
+  } else if (ENOUGH[kind] !== undefined) count = Math.min(all.length, Math.ceil((ENOUGH[kind] as number) * Math.min(1, people / 150)));
   else return all.filter((b) => inPlots(b, plots));
   const left = [...all].sort((a, b) => Number(inPlots(b, plots)) - Number(inPlots(a, plots)) || away(a, home) - away(b, home));
   const kept: Building[] = [];

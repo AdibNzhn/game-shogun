@@ -25,7 +25,7 @@ function old(): GameState {
   }
   // The only smithy stands in a far corner.
   s.buildings.push({ ...newBuilding(s.nextId++, 'smithy', 79, 79), level: 4 });
-  while (s.villagers.length < 260) s.villagers.push(newVillager(s, s.buildings[0].id, 70, 70));
+  while (s.villagers.length < 310) s.villagers.push(newVillager(s, s.buildings[0].id, 70, 70));
   s.villagers.slice(0, 8).forEach((v) => { v.squad = true; });
   s.villagers[8].hero = 'damak';
   s.villagers[9].gear.weapon = 'longBow';
@@ -55,7 +55,8 @@ describe('fitting an old village to the new rules', () => {
     expect(s.villagers.some((v) => v.hero === 'damak')).toBe(true);
     expect([s.renown, s.techs, s.day]).toEqual([before.renown, before.techs, before.day]);
     expect(s.coins).toBeGreaterThan(before.coins);
-    expect(bedCount(s)).toBeGreaterThanOrEqual(s.villagers.length);
+    // Every bed is kept, though this village never had one for everybody.
+    expect(bedCount(s)).toBe(Math.min(bedCount(before), s.villagers.length));
   });
 
   it('hands back land above its rank, for what it cost', () => {
@@ -84,10 +85,10 @@ describe('fitting an old village to the new rules', () => {
       }
     }
     const count = (k: BuildingId): number => s.buildings.filter((b) => b.kind === k).length;
-    expect([count('paddy'), count('mill'), count('dojo'), count('smithy')]).toEqual([26, 6, 3, 1]);
+    expect([count('paddy'), count('mill'), count('dojo'), count('smithy')]).toEqual([38, 8, 3, 1]);
     expect(s.buildings.find((b) => b.kind === 'smithy')?.level).toBe(4);
     const levels = (v: GameState): number[] => v.buildings.filter((b) => b.kind === 'paddy').map((b) => b.level).sort((a, b) => b - a);
-    expect(levels(s)).toEqual(levels(before).slice(0, 26));
+    expect(levels(s)).toEqual(levels(before).slice(0, 38));
     for (let i = 0; i < s.tiles.length; i++) if (taken.has(i)) expect(s.tiles[i]).not.toBe(Overlay.road);
   });
 

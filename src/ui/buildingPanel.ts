@@ -3,6 +3,7 @@ import { priceAt } from '../game/villageSim';
 import { BUILDINGS, COMBOS, CROP_IDS, CROPS, GOODS, MAX_LEVEL, RECIPES } from '../game/data';
 import { bedCount, recipeOpen, recipesAt, seasonOf, storageCap } from '../game/rules';
 import type { Building, ComboEffect, GameState, GoodId, GoodsMap, StatId, TechId } from '../game/types';
+import { atPost, called } from '../game/callings';
 import { TECHS } from '../game/data';
 import { techSum, workPower } from '../game/villagers';
 import { layoutOf } from '../game/world';
@@ -28,7 +29,7 @@ export function statusOf(s: GameState, b: Building): { text: string; bad: boolea
   if (def.sells && link && !link.onRoad) return { text: 'No road reaches it, so no customers will come.', bad: true };
   if (def.workers && !crew.length) return { text: 'Nobody works here yet.', bad: true };
   const here = crew.filter((v) => v.task.kind === 'work').length;
-  if (def.workers && !here) return { text: `${crew[0].name} is ${crew[0].task.kind === 'rest' || crew[0].task.kind === 'toHome' ? 'resting' : crew[0].task.kind === 'away' ? 'away' : 'on the way'}.`, bad: false };
+  if (def.workers && !here) return { text: `${called(crew[0])} is ${crew[0].task.kind === 'rest' || crew[0].task.kind === 'toHome' ? 'resting' : crew[0].task.kind === 'away' ? 'away' : 'on the way'}.`, bad: false };
   if (b.crop) {
     const off = !CROPS[b.crop].seasons.includes(seasonOf(s.day));
     return { text: off ? `${CROPS[b.crop].name} grows slowly in winter.` : `${CROPS[b.crop].name} is growing.`, bad: off };
@@ -48,7 +49,10 @@ export function buildingPanel(p: Page): string {
   const def = BUILDINGS[b.kind];
   const link = layoutOf(s).links.get(b.id);
   const crew = s.villagers.filter((o) => o.workId === b.id);
-  const free = s.villagers.filter((o) => o.workId === null && o.task.kind !== 'away').sort((x, y) => workPower(y, def.stat) - workPower(x, def.stat));
+  // Common folk are all much alike, so one of them stands for the rest.
+  let common = false;
+  const free = s.villagers.filter((o) => o.workId === null && o.task.kind !== 'away' && (b.kind !== 'dojo' || !o.calling)).map((o) => atPost(o, b.kind))
+    .sort((x, y) => workPower(y, def.stat) - workPower(x, def.stat)).filter((o) => !o.calling || (!common && (common = true)));
   const status = statusOf(s, b);
   const combos = COMBOS.filter((c) => c.target === b.kind || c.partner === b.kind);
   const active = new Set(link?.combos ?? []);
@@ -107,6 +111,7 @@ export function buildingPanel(p: Page): string {
     <div class="foot">
       ${when(def.role !== 'decor' && b.level < MAX_LEVEL, () => button('upgrade', `Improve to level ${b.level + 1}<span class="costs">${price(s, upgradePrice(b))}</span>`, { a: b.id, cls: 'btn main' }))}
       ${button('move', 'Move', { a: b.id })}
+      ${when(def.role !== 'decor' && !b.crop, () => button('turn', 'Turn round', { a: b.id }))}
       ${when(b.kind !== 'manor', () => button('demolish', v.sure === `demolish${b.id}` ? 'Tap again to pull down' : 'Pull down', { a: b.id, cls: 'btn danger' }))}
     </div>`;
 }

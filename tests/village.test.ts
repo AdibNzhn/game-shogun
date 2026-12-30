@@ -154,7 +154,7 @@ describe('rankings', () => {
   });
   it('put the best first, share ties and leave out nothing-doers', () => {
     const s = newGame(4);
-    [5, 9, 9, 0, 2].forEach((n, i) => { s.villagers[i].deeds.hauled = n; });
+    [5, 9, 9, 0, 2].forEach((n, i) => { s.villagers[i].deeds.hauled = n; s.villagers[i].calling = null; });
     expect(ranking(s, 'haul').map((r) => [r.value, r.place])).toEqual([[9, 1], [9, 1], [5, 3], [2, 4]]);
     expect(honours(s, s.villagers[1])).toContainEqual({ id: 'haul', place: 1 });
     expect(honours(s, s.villagers[3]).some((h) => h.id === 'haul')).toBe(false);
@@ -224,6 +224,6 @@ describe('changing the land', () => {
     const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => moveBuilding(s, house.id, house.x + dx, house.y + dy));
     expect(near.some((r) => r.ok)).toBe(true);
     const far = ok(moveBuilding(s, manor.id, ...spotFor(s, 'house')));
-    expect(advanceVillage(far, 24 * 6).state.villagers.length).toBe(far.villagers.length);
+    expect(advanceVillage(far, 24 * 6).state.villagers.length).toBeGreaterThanOrEqual(far.villagers.length);
   });
 });

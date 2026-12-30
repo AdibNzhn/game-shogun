@@ -98,8 +98,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   lantern: { name: 'Stone lantern', role: 'decor', note: 'Lights the road for shoppers after dark.', size: 1, cost: goods(36), workers: 0, stat: 'might', charm: { value: 1.5, radius: 2 } },
 };
 export const BUILDING_IDS = keys(BUILDINGS);
-/** A village is small, so every pair of hands does a little more. */
-export const HANDS = 1.1;
+/** How much one pair of hands gets done. The dial for the whole economy. */
+export const HANDS = 0.95;
 export const MAX_LEVEL = 5;
 export const ROAD_COST = 4;
 export const BRIDGE_COST = 30;
@@ -242,12 +242,12 @@ export const PATRONS = ['Abbess of the Reed Temple', 'Ferryman Goro', 'Widow at 
 // ---------------------------------------------------------------- progress
 
 export const RANKS: RankDef[] = [
-  { name: 'Hamlet', renown: 0, squads: 3, plots: 0, people: 12 },
-  { name: 'Village', renown: 60, squads: 4, plots: 1, people: 20 },
-  { name: 'Post town', renown: 220, squads: 5, plots: 3, people: 35 },
-  { name: 'Market town', renown: 600, squads: 6, plots: 5, people: 50 },
-  { name: 'Castle town', renown: 1400, squads: 7, plots: 7, people: 75 },
-  { name: 'Great domain', renown: 3000, squads: 8, plots: 8, people: 100 },
+  { name: 'Hamlet', renown: 0, squads: 3, plots: 0, people: 12, names: 6 },
+  { name: 'Village', renown: 60, squads: 4, plots: 1, people: 25, names: 10 },
+  { name: 'Post town', renown: 220, squads: 5, plots: 3, people: 45, names: 16 },
+  { name: 'Market town', renown: 600, squads: 6, plots: 5, people: 70, names: 24 },
+  { name: 'Castle town', renown: 1400, squads: 7, plots: 7, people: 110, names: 32 },
+  { name: 'Great domain', renown: 3000, squads: 8, plots: 8, people: 150, names: 40 },
 ];
 /** Coins for the first, second … extra plot. */
 export const PLOT_COSTS = [400, 900, 1600, 2600, 4000, 6000, 9000, 13000];

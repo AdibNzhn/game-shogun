@@ -4,7 +4,7 @@ import { CHALLENGE_IDS, CHALLENGES, joinHero, rollChallenge, welcomeVisitor } fr
 import { advanceLesson, LESSON, lessonBars, newLesson } from '../src/game/lesson';
 import { GEAR } from '../src/game/data';
 import { becomeHero, giftText, giftWorth, HERO_IDS, HEROES, perksOf } from '../src/game/heroes';
-import { newBuilding, deserialise, draftOf, newGame, serialise } from '../src/game/state';
+import { deserialise, draftOf, newGame, serialise } from '../src/game/state';
 import type { SimEvent } from '../src/game/types';
 import { heroSpecOf, saleBonus, unitClassOf } from '../src/game/villagers';
 import { advanceVillage } from '../src/game/villageSim';
@@ -79,10 +79,10 @@ describe('challengers', () => {
 });
 
 describe('visitors and saves', () => {
-  it('take a bed and coins', () => {
+  it('take a place and coins', () => {
     const s = { ...newGame(5), visitor: { hero: 'botan' as const, until: 9, coins: 150 } };
-    expect(welcomeVisitor(s)).toMatchObject({ ok: false, why: expect.stringContaining('bed') });
-    s.buildings.push(newBuilding(900, 'house', 44, 44));
+    const full = { ...s, villagers: Array.from({ length: 12 }, (_, i) => ({ ...s.villagers[0], id: 100 + i })) };
+    expect(welcomeVisitor(full)).toMatchObject({ ok: false, why: expect.stringContaining('full') });
     const r = welcomeVisitor(s);
     expect(r.ok && r.state.villagers.some((v) => v.hero === 'botan') && r.state.coins === s.coins - 150 && r.state.visitor === null).toBe(true);
     expect(welcomeVisitor({ ...s, coins: 10 }).ok).toBe(false);

@@ -353,7 +353,8 @@ input, textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 2px 
   .cards { grid-template-columns: minmax(0, 1fr); }
   .stats { gap: 6px; }
   #tool { bottom: 64px; width: 96vw; }
-  #tool .what { flex: 1; }
+  #tool { flex-wrap: wrap; justify-content: flex-end; }
+  #tool .what { flex: 1 1 100%; }
   #war-top { gap: 2px; padding: 0 2px; flex-wrap: wrap; }
   .army { flex: 1 1 45%; width: auto; padding: 6px; gap: 6px; }
   #war-top p { justify-content: center; padding: 4px; }

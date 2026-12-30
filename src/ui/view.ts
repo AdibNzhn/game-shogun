@@ -17,11 +17,15 @@ export interface View {
   /** Panels passed through to reach this villager or building. */
   trail: Step[];
   tool: Tool;
+  /** What is being placed faces left. */
+  flip: boolean;
   building: number | null;
   villager: number | null;
   buildTab: BuildTab;
   peopleTab: 'all' | 'free' | 'captains' | 'ranking' | 'gear';
   rankBy: RankingId;
+  /** Which of the common folk are listed one by one. */
+  folk: string | null;
   shown: number;
   almanacTab: AlmanacTab;
   tech: TechId | null;
@@ -45,7 +49,7 @@ export interface View {
 }
 
 export const newView = (): View => ({
-  panel: null, trail: [], tool: { kind: 'none' }, building: null, villager: null, buildTab: 'farm', peopleTab: 'all', rankBy: 'strength', shown: 40, almanacTab: 'guide',
+  panel: null, trail: [], tool: { kind: 'none' }, flip: false, building: null, villager: null, buildTab: 'farm', peopleTab: 'all', rankBy: 'strength', folk: null, shown: 40, almanacTab: 'guide',
   tech: null, clan: null, foe: 'challenge', site: null, party: [], slot: null, sure: null, saveText: null, news: [], goalOpen: true, speed: 1, canSave: true, canUnfit: hasBefore(),
 });
 

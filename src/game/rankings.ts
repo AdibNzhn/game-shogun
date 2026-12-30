@@ -1,4 +1,5 @@
 /** League tables of villagers: who is strongest, who works hardest, and so on. */
+import { named } from './callings';
 import type { GameState, Villager } from './types';
 import { heroSpecOf, squadPower, walkSpeed } from './villagers';
 
@@ -30,10 +31,10 @@ export const RANKING_IDS = Object.keys(RANKINGS) as RankingId[];
 
 export interface Placing { villager: Villager; value: number; place: number }
 
-/** Best first. Equal figures share a place, and nobody is ranked on nothing. */
+/** People with names, best first. Equal figures share a place, and nobody is ranked on nothing. */
 export function ranking(s: GameState, id: RankingId): Placing[] {
   const { of } = RANKINGS[id];
-  const rows = s.villagers.map((villager) => ({ villager, value: of(s, villager), place: 0 })).filter((r) => r.value > 0);
+  const rows = named(s).map((villager) => ({ villager, value: of(s, villager), place: 0 })).filter((r) => r.value > 0);
   rows.sort((a, b) => b.value - a.value || b.villager.level - a.villager.level || a.villager.id - b.villager.id);
   rows.forEach((r, i) => { r.place = i && rows[i - 1].value === r.value ? rows[i - 1].place : i + 1; });
   return rows;
@@ -42,9 +43,10 @@ export function ranking(s: GameState, id: RankingId): Placing[] {
 /** The tables a villager stands in the top three of, best place first. */
 export function honours(s: GameState, v: Villager): { id: RankingId; place: number }[] {
   return RANKING_IDS.flatMap((id) => {
+    if (v.calling) return [];
     const mine = RANKINGS[id].of(s, v);
     if (mine <= 0) return [];
-    const place = 1 + s.villagers.reduce((n, o) => n + (RANKINGS[id].of(s, o) > mine ? 1 : 0), 0);
+    const place = 1 + named(s).reduce((n, o) => n + (RANKINGS[id].of(s, o) > mine ? 1 : 0), 0);
     return place <= 3 ? [{ id, place }] : [];
   }).sort((a, b) => a.place - b.place);
 }

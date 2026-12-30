@@ -1,4 +1,6 @@
 /** What happens once a day: meals, tribute, orders, caravans, homecomings and luck. */
+import { joinNamed } from './arrivals';
+import { called, named } from './callings';
 import { joinHero, rollChallenge } from './challenges';
 import { isAlly, rollRaid, tributeFrom } from './campaign';
 import {
@@ -28,6 +30,11 @@ export function startDay(s: GameState, events: SimEvent[]): void {
     updateRequests(s, say);
     updateCaravan(s, say);
     if (s.day > 4 && rand(s) < 0.12) chance(s, say);
+    // Word gets round when a village rises, and somebody comes to see for themselves.
+    while (s.famed < rankOf(s.renown)) {
+      s.famed++;
+      say(joinNamed(s, 'far away', 1 + s.famed * 3, 0.5), 'good');
+    }
     rollRaid(s, events);
     rollChallenge(s, events);
   }
@@ -173,7 +180,7 @@ function bringHome(s: GameState, say: Say): void {
     }
     s.totals.expeditions++;
     s.renown += site.days * 2;
-    const names = party.map((v) => v.name).join(' and ') || 'The party';
+    const names = party.map(called).join(' and ') || 'The party';
     say(`${names} returned from ${site.name}${trouble ? ' bruised' : ''} with ${coins} coins, ${found.join(', ')}.`, trouble ? 'plain' : 'good');
   }
 }
@@ -186,8 +193,8 @@ function chance(s: GameState, say: Say): void {
     () => { s.coins += purse; say(`A lost courier is grateful for directions: ${purse} coins.`, 'good'); },
     () => { s.stock.wood += 15; say('The river left a tangle of driftwood on the bank: 15 timber.', 'good'); },
     () => { s.insight += 8 + rank * 4; say('A travelling scholar stayed up all night talking. Insight gained.', 'good'); },
-    () => { const v = pick(s, s.villagers); v.xp += 30; say(`An old fencing master corrected ${v.name}’s stance for an hour.`, 'good'); },
-    () => { const v = pick(s, s.villagers); v.stamina = 0; say(`${v.name} caught a cold and needs a day in bed.`, 'bad'); },
+    () => { const v = pick(s, named(s)); v.xp += 30; say(`An old fencing master corrected ${v.name}’s stance for an hour.`, 'good'); },
+    () => { const v = pick(s, s.villagers); v.stamina = 0; say(`${called(v)} caught a cold and needs a day in bed.`, 'bad'); },
     () => { const lost = Math.round(s.stock.rice * 0.15); s.stock.rice -= lost; if (lost > 0) say(`Mice got into the store and ate ${lost} rice.`, 'bad'); },
   ];
   if (season === 'autumn') options.push(() => {

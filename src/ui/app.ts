@@ -11,7 +11,7 @@ import { joinHero, welcomeVisitor } from '../game/challenges';
 import { askPledge, askTruce, battleFor, demandTribute, forecast, isAlly, landOf, musterable, payRaiders, sendGift, settleBattle } from '../game/campaign';
 import {
   assign, assignBest, build, buildPrice, buyOffer, buyPlot, clearArea, clearing, clearTile, crowd, demolish, equip, farewell, fillRequest, giveGift, holdFestival, layRoad, makeGear, moveBuilding, movePrice, moveProblem,
-  landLeft, plotCost, plotProblem, roadPrice, roadProblem, sendExpedition, setCrop, setRecipe, setSquad, shortfall, siteProblem, study, studyProblem, trainCaptain, trainCaptains, upgrade, welcomeSettler,
+  landLeft, plotCost, plotProblem, roadPrice, roadProblem, sendExpedition, setCrop, setRecipe, setSquad, shortfall, siteProblem, study, studyProblem, trainCaptain, trainCaptains, turnBuilding, upgrade, welcomeSettler,
 } from '../game/commands';
 import { BUILDINGS, CLAN_COLOURS, MELAYU_IDS, TECH_IDS } from '../game/data';
 import { COMPANIONS, giftText, HEROES } from '../game/heroes';
@@ -111,7 +111,7 @@ export class App {
     this.village = new VillageRenderer(this.at('village') as HTMLCanvasElement, atlas);
     this.field = new BattleRenderer(this.at('battle') as HTMLCanvasElement, atlas);
     this.map = new Minimap(this.at('mini') as HTMLCanvasElement, (x, y) => { this.seen.track = null; this.village.centreOn(x, y); });
-    this.seen = { hover: -1, tool: { kind: 'none' }, selectedBuilding: null, selectedVillager: null, track: null, hoverPlot: -1, weather: 'clear', before: state, blend: 1 };
+    this.seen = { hover: -1, tool: { kind: 'none' }, selectedBuilding: null, selectedVillager: null, track: null, hoverPlot: -1, flip: false, weather: 'clear', before: state, blend: 1 };
     this.applySettings();
     this.bind();
     if (window.innerWidth < 760) this.view.goalOpen = false;
@@ -187,6 +187,7 @@ export class App {
         else this.act('speed', this.view.speed ? '0' : '1', '');
       } else if (key === '1' || key === '2' || key === '3') this.act(this.fight ? 'battleSpeed' : 'speed', key === '3' ? '4' : key, '');
       else if (key === '+' || key === '=' || key === '-') (this.fight ? this.field : village).zoomAt(key === '-' ? 0.8 : 1.25, innerWidth / 2, innerHeight / 2);
+      else if (key === 'r' && !e.ctrlKey && !e.metaKey && !this.fight && (this.carrying() || this.view.panel === 'building')) this.act('turn', String(this.view.building ?? ''), '');
       else if (key === 'escape' && this.fight) { release(this.fight.battle); this.fight.pick = -1; }
       else if (key === 'escape' && !this.fight) this.act(this.view.tool.kind === 'none' ? 'close' : 'done', '', '');
       else return;
@@ -226,6 +227,7 @@ export class App {
     const b = this.state.buildings.find((o) => o.id === id);
     if (!b) return;
     this.view.tool = { kind: 'move', id };
+    this.view.flip = b.flip;
     this.seen.hover = tileAt(b.x, b.y);
     audio.play('click');
   }
@@ -407,6 +409,7 @@ export class App {
       case 'goal': view.goalOpen = !view.goalOpen; break;
       case 'buildTab': view.buildTab = a as View['buildTab']; break;
       case 'peopleTab': view.peopleTab = a as View['peopleTab']; view.shown = 40; break;
+      case 'folk': view.folk = view.folk === a ? null : a; break;
       case 'rankBy': view.rankBy = a as View['rankBy']; view.shown = 40; break;
       case 'almanacTab': view.almanacTab = a as View['almanacTab']; break;
       case 'more': view.shown += 40; break;
@@ -420,8 +423,12 @@ export class App {
         break;
       case 'confirmPlace':
         if (this.seen.hover < 0) break;
-        if (view.tool.kind === 'build') this.run(build(s, view.tool.id, tileX(this.seen.hover), tileY(this.seen.hover)), 'build');
-        else if (view.tool.kind === 'move' && view.tool.id !== null && this.run(moveBuilding(s, view.tool.id, tileX(this.seen.hover), tileY(this.seen.hover)), 'build')) view.tool = { kind: 'move', id: null };
+        if (view.tool.kind === 'build') this.run(build(s, view.tool.id, tileX(this.seen.hover), tileY(this.seen.hover), view.flip), 'build');
+        else if (view.tool.kind === 'move' && view.tool.id !== null && this.run(moveBuilding(s, view.tool.id, tileX(this.seen.hover), tileY(this.seen.hover), view.flip), 'build')) view.tool = { kind: 'move', id: null };
+        break;
+      case 'turn':
+        if (this.carrying()) view.flip = !view.flip;
+        else if (id) this.run(turnBuilding(s, id), 'build');
         break;
       case 'move':
         view.tool = { kind: 'move', id: null };
@@ -806,6 +813,7 @@ export class App {
     const { view, seen } = this;
     seen.before = this.before;
     seen.blend = this.owed / STEP;
+    seen.flip = view.flip;
     seen.selectedBuilding = view.tool.kind === 'move' ? view.tool.id : view.panel === 'building' ? view.building : null;
     seen.selectedVillager = view.panel === 'villager' ? view.villager : null;
     if (seen.track && ((view.panel && !(view.panel === 'villager' && view.villager === seen.track.id)) || view.tool.kind !== 'none')) seen.track = null;
@@ -849,7 +857,7 @@ export class App {
     render(this.at('dock'), dock(s, v, TECH_IDS.some((t) => studyProblem(s, t) === null)));
     render(this.at('goal'), goalCard(s, v));
     render(this.at('auto'), autoButton(s, v.panel === 'auto'));
-    render(this.at('raid'), v.panel || this.seen.track ? '' : raidCard(s, v));
+    render(this.at('raid'), v.panel || this.seen.track || v.tool.kind !== 'none' ? '' : raidCard(s, v));
     this.map.draw(s, this.village.viewCorners());
     const panel = this.at('panel');
     panel.hidden = v.panel === null;
@@ -952,7 +960,7 @@ export class App {
       const i = this.seen.hover;
       if (!b) { render(el, toolBar('Move', 'Tap a building to pick it up.', false, false)); return; }
       const [x, y] = [tileX(i), tileY(i)];
-      const why = i < 0 ? 'Point at a free spot.' : moveProblem(s, b, x, y);
+      const why = i < 0 ? 'Point at a free spot.' : b.x === x && b.y === y && v.flip !== b.flip ? null : moveProblem(s, b, x, y);
       const coins = i < 0 ? 0 : movePrice(s, b, x, y);
       render(el, toolBar(`Move ${esc(BUILDINGS[b.kind].name.toLowerCase())}`, why ? esc(why) : coins ? `${coins} coins to fell the trees` : 'Free', why !== null, true));
     } else {

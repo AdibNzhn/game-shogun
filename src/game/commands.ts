@@ -1,14 +1,16 @@
 /** Everything the player can do. Each command takes a state and returns a new one, or a reason. */
+import { newCommon } from './arrivals';
+import { atPost, called, retrain } from './callings';
 import {
   BRIDGE_COST, BUILDINGS, CLEAR_COST, CLEAR_WOOD, CROPS, EXPEDITIONS, GEAR, GOODS, MAX_LEVEL, PLOT_COSTS, RANKS, ROAD_COST, ROCK_COST, ROCK_ORE, TECHS,
 } from './data';
 import { canForge, maxSquads } from './campaign';
 import { bedCount, rankOf, recipesAt, roomFor } from './rules';
-import { draftOf, newBuilding, newVillager } from './state';
+import { draftOf, newBuilding } from './state';
 import type {
   Building, BuildingId, CropId, ExpeditionId, GameState, GearSlot, GoodId, GoodsMap, RecipeId, Result, TechId, Villager,
 } from './types';
-import { anyNear, Ground, HIGHWAY_Y, HOME_PLOT, inWorld, isRock, isTree, layoutOf, Overlay, PLOTS_ACROSS, plotOf, sizeOf, terrainFor, tileAt, tileX, tileY } from './world';
+import { anyNear, Ground, HIGHWAY_Y, HOME_PLOT, inWorld, isRock, isTree, layoutOf, Overlay, PLOTS_ACROSS, plotOf, sizeOf, terrainFor, tileAt, tileX, tileY, WORLD } from './world';
 
 const no = (why: string): Result => ({ ok: false, why });
 
@@ -84,7 +86,7 @@ export const buildPrice = (state: GameState, kind: BuildingId, x?: number, y?: n
   return { coins: base.coins + trees * CLEAR_COST, goods: base.goods };
 };
 
-export function build(state: GameState, kind: BuildingId, x: number, y: number): Result {
+export function build(state: GameState, kind: BuildingId, x: number, y: number, flip = false): Result {
   const why = lockedReason(state, kind) ?? siteProblem(state, kind, x, y);
   if (why) return no(why);
   const price = buildPrice(state, kind, x, y);
@@ -95,7 +97,7 @@ export function build(state: GameState, kind: BuildingId, x: number, y: number):
   s.stock.wood += treesUnder(state, kind, x, y) * CLEAR_WOOD;
   s.tiles = state.tiles.slice();
   for (let dy = 0; dy < sizeOf(kind); dy++) for (let dx = 0; dx < sizeOf(kind); dx++) s.tiles[tileAt(x + dx, y + dy)] = Overlay.cleared;
-  s.buildings.push(newBuilding(s.nextId++, kind, x, y));
+  s.buildings.push({ ...newBuilding(s.nextId++, kind, x, y), flip });
   s.layoutRev++;
   return { ok: true, state: s };
 }
@@ -197,9 +199,11 @@ export function moveProblem(state: GameState, b: Building, x: number, y: number)
 }
 
 /** Pick a building up and set it down elsewhere, with its level, its people and everything on its shelves. */
-export function moveBuilding(state: GameState, id: number, x: number, y: number): Result {
+export function moveBuilding(state: GameState, id: number, x: number, y: number, flip?: boolean): Result {
   const b = state.buildings.find((o) => o.id === id);
   if (!b) return no('That building is gone.');
+  // Setting it down where it stood is how it is turned round.
+  if (b.x === x && b.y === y && flip !== undefined && flip !== b.flip) return turnBuilding(state, id);
   const why = moveProblem(state, b, x, y);
   if (why) return no(why);
   const s = draftOf(state);
@@ -207,7 +211,7 @@ export function moveBuilding(state: GameState, id: number, x: number, y: number)
   s.stock.wood += treesUnder(state, b.kind, x, y) * CLEAR_WOOD;
   s.tiles = state.tiles.slice();
   for (let dy = 0; dy < sizeOf(b.kind); dy++) for (let dx = 0; dx < sizeOf(b.kind); dx++) s.tiles[tileAt(x + dx, y + dy)] = Overlay.cleared;
-  s.buildings = s.buildings.map((o) => (o.id === id ? { ...o, x, y } : o));
+  s.buildings = s.buildings.map((o) => (o.id === id ? { ...o, x, y, flip: flip ?? o.flip } : o));
   turnBack(s, id);
   // Shoppers on their way to the old door look round again.
   for (const t of s.travellers) {
@@ -218,6 +222,28 @@ export function moveBuilding(state: GameState, id: number, x: number, y: number)
   }
   s.layoutRev++;
   return { ok: true, state: s };
+}
+
+/** Face the other way. Free, and nothing inside is disturbed. */
+export function turnBuilding(state: GameState, id: number): Result {
+  if (!state.buildings.some((o) => o.id === id)) return no('That building is gone.');
+  const s = draftOf(state);
+  s.buildings = s.buildings.map((o) => (o.id === id ? { ...o, flip: !o.flip } : o));
+  s.layoutRev++;
+  return { ok: true, state: s };
+}
+
+/** The way a building should face to look onto its road: true for left. */
+export function facesLeft(state: GameState, kind: BuildingId, x: number, y: number): boolean {
+  const size = sizeOf(kind);
+  const { road } = layoutOf(state);
+  let right = false;
+  let left = false;
+  for (let k = 0; k < size; k++) {
+    if (x + size < WORLD && road[tileAt(x + size, y + k)]) right = true;
+    if (y + size < WORLD && road[tileAt(x + k, y + size)]) left = true;
+  }
+  return left && !right;
 }
 
 /** Everyone in this building or on the way to it stops to think again. What they carry goes to the storehouse. */
@@ -247,7 +273,11 @@ export function demolish(state: GameState, id: number): Result {
   for (const g in cost.goods) s.stock[g as GoodId] += Math.floor((cost.goods[g as GoodId] as number) / 2);
   for (const shelf of [b.input, b.output]) for (const g in shelf) s.stock[g as GoodId] += Math.floor(shelf[g as GoodId] as number);
   turnBack(s, id);
-  for (const v of s.villagers) if (v.workId === id) v.workId = null;
+  for (const v of s.villagers) {
+    if (v.workId !== id) continue;
+    v.workId = null;
+    retrain(s, v);
+  }
   rehouse(s);
   s.layoutRev++;
   return { ok: true, state: s, text: `${BUILDINGS[b.kind].name} pulled down. Half its cost is returned.` };
@@ -396,15 +426,15 @@ export function farewell(state: GameState, villagerIds: number[]): Result {
   }
   if (!gone.length) return no('Nobody can leave just now.');
   rehouse(s);
-  const text = gone.length === 1 ? `${gone[0].name} waves goodbye and takes the road.` : `${gone.length} people wave goodbye and take the road.`;
+  const text = gone.length === 1 ? `${called(gone[0])} waves goodbye and takes the road.` : `${gone.length} people wave goodbye and take the road.`;
   s.log.unshift({ day: s.day, text, tone: 'plain' });
   return { ok: true, state: s, text };
 }
 
-/** Who would leave a crowded village first: people with no post, no squad and little experience. */
+/** Who would leave a crowded village first: common folk, then people with no post, no squad and little experience. */
 export const crowd = (state: GameState): number[] =>
   state.villagers.filter((v) => !v.hero && !v.squad && v.task.kind !== 'away')
-    .sort((a, b) => Number(a.workId !== null) - Number(b.workId !== null) || a.level - b.level)
+    .sort((a, b) => Number(!a.calling) - Number(!b.calling) || Number(a.workId !== null) - Number(b.workId !== null) || a.level - b.level)
     .slice(0, Math.max(0, state.villagers.length - roomFor(state)))
     .map((v) => v.id);
 
@@ -416,10 +446,10 @@ export function welcomeSettler(state: GameState): Result {
   const s = draftOf(state);
   s.coins -= coins;
   const gate = layoutOf(state).gates[0];
-  const v = newVillager(s, -1, tileX(gate), tileY(gate), Math.min(6, rankOf(s.renown) * 2));
+  const v = newCommon(s, -1, tileX(gate), tileY(gate));
   s.villagers.push(v);
   rehouse(s);
-  return { ok: true, state: s, text: `${v.name} has come to live with you.` };
+  return { ok: true, state: s, text: 'A new porter has come to live with you.' };
 }
 
 export function assign(state: GameState, villagerId: number, buildingId: number | null): Result {
@@ -429,22 +459,29 @@ export function assign(state: GameState, villagerId: number, buildingId: number 
   if (buildingId !== null) {
     const b = s.buildings.find((o) => o.id === buildingId);
     if (!b) return no('That building is gone.');
+    if (b.kind === 'dojo' && v.calling) return no('The dojo trains people with names. The common folk have work to do.');
     const crew = s.villagers.filter((o) => o.workId === buildingId && o.id !== villagerId).length;
     if (crew >= BUILDINGS[b.kind].workers) return no('There is no room for more workers there.');
   }
   v.workId = buildingId;
+  retrain(s, v);
   if (v.task.kind === 'work' || v.task.kind === 'toWork') v.task = { kind: 'idle', wait: 0 };
   return { ok: true, state: s };
 }
+
+const bestAt = (free: Villager[], kind: BuildingId): Villager => {
+  const { stat } = BUILDINGS[kind];
+  const worth = (v: Villager): number => atPost(v, kind).stats[stat];
+  return free.reduce((a, v) => (worth(v) > worth(a) ? v : a));
+};
 
 /** Send the best free villager to a building. */
 export function assignBest(state: GameState, buildingId: number): Result {
   const b = state.buildings.find((o) => o.id === buildingId);
   if (!b) return no('That building is gone.');
-  const free = state.villagers.filter((v) => v.workId === null && v.task.kind !== 'away');
-  if (!free.length) return no('Nobody is free. Everyone already has a post.');
-  const stat = BUILDINGS[b.kind].stat;
-  return assign(state, free.reduce((a, v) => (v.stats[stat] > a.stats[stat] ? v : a)).id, buildingId);
+  const free = state.villagers.filter((v) => v.workId === null && v.task.kind !== 'away' && (b.kind !== 'dojo' || !v.calling));
+  if (!free.length) return no(b.kind === 'dojo' ? 'Nobody with a name is free to train.' : 'Nobody is free. Everyone already has a post.');
+  return assign(state, bestAt(free, b.kind).id, buildingId);
 }
 
 /**
@@ -456,6 +493,7 @@ export function trainCaptain(state: GameState, villagerId: number): Result {
   if (!dojos.length) return no(state.techs.includes('drill') ? 'Build a dojo first.' : 'Study weapon drill, then build a dojo.');
   const v = state.villagers.find((o) => o.id === villagerId);
   if (!v) return no('That villager is gone.');
+  if (v.calling) return no('Only people with names train at the dojo.');
   if (dojos.some((b) => b.id === v.workId)) return no(`${v.name} already trains there.`);
   const crewOf = (b: Building): Villager[] => state.villagers.filter((o) => o.workId === b.id);
   let dojo = dojos.find((b) => crewOf(b).length < BUILDINGS.dojo.workers);
@@ -471,12 +509,12 @@ export function trainCaptain(state: GameState, villagerId: number): Result {
   let text = `${v.name} trains at the dojo.`;
   if (v.workId !== null) {
     const post = state.buildings.find((b) => b.id === v.workId) as Building;
-    const { stat, name } = BUILDINGS[post.kind];
+    const { name } = BUILDINGS[post.kind];
     const free = state.villagers.filter((o) => o.workId === null && o.id !== v.id && o.task.kind !== 'away');
-    const heir = out ?? (free.length ? free.reduce((a, o) => (o.stats[stat] > a.stats[stat] ? o : a)) : undefined);
+    const heir = out ?? (free.length ? bestAt(free, post.kind) : undefined);
     if (heir) {
       steps.push([heir.id, post.id]);
-      text += ` ${heir.name} takes over the ${name.toLowerCase()}.`;
+      text += ` ${called(heir)} takes over the ${name.toLowerCase()}.`;
     }
   }
   let s = state;
@@ -520,7 +558,7 @@ export function giveGift(state: GameState, villagerId: number, good: GoodId): Re
   v.gifts++;
   v.xp += giftValue(good);
   v.stamina = Math.min(100, v.stamina + 20);
-  return { ok: true, state: s, text: `${v.name} is delighted and learns something from it.` };
+  return { ok: true, state: s, text: `${called(v)} is delighted and learns something from it.` };
 }
 
 // ---------------------------------------------------------------- gear
@@ -560,6 +598,7 @@ export function setSquad(state: GameState, villagerId: number, on: boolean): Res
   const s = draftOf(state);
   const v = s.villagers.find((o) => o.id === villagerId);
   if (!v) return no('That villager is gone.');
+  if (on && v.calling) return no('Only people with names can lead a squad.');
   v.squad = on;
   return { ok: true, state: s };
 }

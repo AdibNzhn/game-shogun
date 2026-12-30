@@ -3,12 +3,12 @@
  * Beating one the first time wins a companion: a hero, or an animal that fights beside its owner.
  */
 import type { ChallengeDef, ChallengeId, GameState, GearDef, HeroId, Result, SimEvent, Villager } from './types';
-import { BUILDINGS, GEAR, GEAR_IDS } from './data';
+import { GEAR, GEAR_IDS } from './data';
 import { becomeHero, HEROES } from './heroes';
 import { pick, rand } from './rng';
-import { bedCount, rankOf, seasonOf } from './rules';
-import { draftOf, newVillager } from './state';
-import { layoutOf, tileX, tileY } from './world';
+import { canMoveIn, joinNamed, moveIn } from './arrivals';
+import { rankOf, seasonOf } from './rules';
+import { draftOf } from './state';
 
 export const CHALLENGES: Record<ChallengeId, ChallengeDef> = {
   boars: { name: 'The Trampling', foe: 'Wild boars', colour: '#7a5238', rank: 0, text: 'A sounder of boars has found the paddies and does not mean to share.', beast: 'boar', army: ['beast', 'beast'], boss: 'Old Splinter-Tusk', formation: 'arrowhead', terrain: 'plain',
@@ -106,19 +106,17 @@ export function challengeReward(s: GameState, id: ChallengeId): { coins: number;
   } else if (first && def.hero && !s.villagers.some((v) => v.hero === def.hero)) {
     joinHero(s, def.hero);
     lines.push(`${HEROES[def.hero].name} ${HEROES[def.hero].title} asks to join you.`);
-  } else if (rand(s) < 0.5) finds.push(pick(s, GEAR_IDS.filter((g) => !GEAR[g].forged && !GEAR[g].land && GEAR[g].cost.coins <= 400 + level * 90)));
+  } else if (first) lines.push(joinNamed(s, 'the road', 2 + level * 0.6, 0.7));
+  else if (rand(s) < 0.5) finds.push(pick(s, GEAR_IDS.filter((g) => !GEAR[g].forged && !GEAR[g].land && GEAR[g].cost.coins <= 400 + level * 90)));
   for (const g of finds) s.gear[g] = (s.gear[g] ?? 0) + 1;
   return { coins: 60 + level * 45, renown: 8 + level * 3, finds, lines };
 }
 
-/** A hero moves in, bed or no bed. `s` is a draft. */
+/** A hero moves in, always. In a full village one of the common folk makes way. `s` is a draft. */
 export function joinHero(s: GameState, hero: keyof typeof HEROES): number {
-  const gate = layoutOf(s).gates[0];
-  const home = { id: freeBed(s) };
-  const v = becomeHero(newVillager(s, home.id, tileX(gate), tileY(gate)), hero);
-  arm(v);
-  s.villagers.push(v);
-  return v.id;
+  const { who } = moveIn(s, (v) => becomeHero(v, hero));
+  arm(who);
+  return who.id;
 }
 
 /** Heroes bring the plainest weapon of their trade, or gear of their own. */
@@ -131,15 +129,6 @@ export function arm(v: Villager): void {
   const cheapest = (test: (g: GearDef) => boolean): string | null => GEAR_IDS.filter((g) => GEAR[g].forged && test(GEAR[g])).sort((a, b) => GEAR[a].cost.coins - GEAR[b].cost.coins)[0] ?? null;
   v.gear.weapon = cheapest((g) => g.unit === (suits === 'cavalry' ? 'militia' : suits));
   if (suits === 'cavalry') v.gear.mount = cheapest((g) => g.slot === 'mount' && !!g.attack);
-}
-
-/** The first bed with nobody in it, else the manor floor. */
-function freeBed(s: GameState): number {
-  for (const b of s.buildings) {
-    const { beds } = BUILDINGS[b.kind];
-    if (beds && s.villagers.filter((v) => v.homeId === b.id).length < beds) return b.id;
-  }
-  return (s.buildings.find((b) => b.kind === 'manor') as { id: number }).id;
 }
 
 export function welcomeVisitor(state: GameState): Result {
@@ -156,7 +145,7 @@ export function welcomeVisitor(state: GameState): Result {
 
 export const visitorProblem = (state: GameState): string | null => {
   if (!state.visitor) return 'Nobody is waiting at the gate.';
-  if (state.lesson === null && state.villagers.length >= bedCount(state)) return 'Every bed is taken. Build a farmhouse first.';
+  if (state.lesson === null && !canMoveIn(state)) return 'The village is full, and nobody can make way just now.';
   if (state.coins < state.visitor.coins) return `They ask ${state.visitor.coins} coins to settle in.`;
   return null;
 };

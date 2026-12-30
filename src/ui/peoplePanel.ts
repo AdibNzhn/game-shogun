@@ -1,4 +1,6 @@
 import { crowd, farewellProblem, gearLock, settlerCost, settlerProblem, trainCaptain, trainCaptains } from '../game/commands';
+import { nameRoom } from '../game/arrivals';
+import { called, CALLING_IDS, CALLINGS, COMMON_LEVEL, named } from '../game/callings';
 import { armyPower, maxSquads, musterable } from '../game/campaign';
 import { BUILDINGS, GEAR, GEAR_IDS, GOOD_IDS, RANKS, SKILLS, TRAITS, UNITS } from '../game/data';
 import { giftText, giftTier, HEROES, TIER_LEVELS } from '../game/heroes';
@@ -16,7 +18,7 @@ import { picture } from './view';
 import type { Page } from './view';
 
 const SLOT_NAMES: Record<GearSlot, string> = { weapon: 'Weapon', armor: 'Armour', mount: 'Mount', pet: 'Companion' };
-const TABS = [['all', 'Everyone'], ['free', 'Porters'], ['captains', 'Captains'], ['ranking', 'Ranking'], ['gear', 'Gear']] as const;
+const TABS = [['all', 'Named'], ['free', 'Workers'], ['captains', 'Captains'], ['ranking', 'Ranking'], ['gear', 'Gear']] as const;
 
 export const face = ({ art }: Page, v: Villager, scale = 1): string => {
   const look = villagerLook(v, 'stand');
@@ -56,29 +58,45 @@ export function gearFacts(g: GearDef): string {
 export function peoplePanel(p: Page): string {
   const { s, v } = p;
   const captains = s.villagers.filter((o) => o.squad).length;
-  const list = v.peopleTab === 'free' ? s.villagers.filter((o) => o.workId === null) : v.peopleTab === 'captains' ? s.villagers.filter((o) => o.squad) : s.villagers;
+  const list = v.peopleTab === 'captains' ? s.villagers.filter((o) => o.squad) : named(s);
   const beds = bedCount(s);
   const full = settlerProblem(s);
   const leaving = s.lesson === null ? crowd(s).length : 0;
   const about = v.peopleTab === 'ranking' ? '' : `
     <p>${many(s.villagers.length, 'villager')} in ${many(beds, 'bed')}. A ${RANKS[rankOf(s.renown)].name.toLowerCase()} has room for ${roomFor(s)}. ${captains} of ${maxSquads(s)} squads mustered, strength ${armyPower(musterable(s))}.</p>
-    ${button('settle', `${icon('people')}Welcome a settler<span class="costs">${price(s, { coins: settlerCost(s), goods: {} })}</span>`, { cls: 'btn main', off: full })}
+    ${button('settle', `${icon('people')}Welcome a porter<span class="costs">${price(s, { coins: settlerCost(s), goods: {} })}</span>`, { cls: 'btn main', off: full })}
     ${when(full, () => `<p class="hint">${full}</p>`)}
     ${when(leaving, () => button('thinOut', p.v.sure === 'thinOut' ? `Tap again: ${many(leaving, 'person', 'people')} will leave for good` : `Let ${many(leaving, 'person', 'people')} move on`))}
-    ${when(leaving, () => `<p class="hint">The village has more people than it needs. Those with no post and the least experience go first. Captains and heroes stay.</p>`)}`;
+    ${when(leaving, () => `<p class="hint">The village has more people than it needs. Common folk with no post and the least experience go first. Captains and heroes stay.</p>`)}`;
   const spare = spareHands(s), posts = openPosts(s);
-  const idle = v.peopleTab !== 'all' && v.peopleTab !== 'free' ? '' : `${spare && posts ? button('employ', `${icon('hammer')}Give ${many(spare, 'spare villager')} work`) : ''}
-    <p class="hint">${many(s.villagers.filter((o) => o.workId === null).length, 'porter')}: people without a post, who carry goods between buildings. About ${portersWanted(s)} are enough here.${spare && !posts ? ' <b>There are more than you need, but every post is taken. Build more farms, workshops or shops.</b>' : ''}</p>`;
+  const give = spare && posts ? button('employ', `${icon('hammer')}Give ${many(spare, 'spare villager')} work`) : '';
+  const idle = v.peopleTab === 'all' ? `${give}<p class="hint">${list.length} of ${nameRoom(s)} people with names. More come when you win a province, beat a troublemaker for the first time, or rise in rank. In a full village a porter makes way for them.</p>` : v.peopleTab !== 'free' ? '' : `${give}
+    <p class="hint">${s.villagers.filter((o) => o.workId === null).length} without a post carry goods between buildings. About ${portersWanted(s)} are enough here.${spare && !posts ? ' <b>There are more than you need, but every post is taken. Build more farms, workshops or shops.</b>' : ''}</p>`;
   return `${about}
     ${tabs('peopleTab', TABS, v.peopleTab)}
     ${idle}
-    ${v.peopleTab === 'gear' ? gearStore(p) : v.peopleTab === 'ranking' ? rankingList(p) : `${when(v.peopleTab === 'captains' && captains, () => {
+    ${v.peopleTab === 'gear' ? gearStore(p) : v.peopleTab === 'ranking' ? rankingList(p) : v.peopleTab === 'free' ? workersList(p) : `${when(v.peopleTab === 'captains' && captains, () => {
         const all = trainCaptains(s);
         return button('trainAll', `${icon('renown')}Send captains to the dojo`, { off: all.ok ? null : all.why });
       })}
       <div class="cards">${each(list.slice(0, v.shown), (o) => button('villager', `<span class="pic">${face(p, o, 1.5)}</span><span class="txt"><b>${esc(o.name)}${o.hero ? '<i class="star" title="Hero">★</i>' : ''}${o.squad ? icon('renown', 'Captain') : ''}</b><small>Level ${o.level}. ${doing(s, o)}</small>${meter(o.stamina / 100, o.stamina < 25 ? 'red' : 'green', `Stamina ${Math.round(o.stamina)}`)}</span>`, { a: o.id, cls: `card${o.squad ? ' cap' : ''}` }))}</div>
-      ${when(!list.length, () => `<p class="hint">${v.peopleTab === 'free' ? 'Everyone has a post. Porters carry goods between buildings, so release a few.' : 'No captains yet. Open a villager and give them a squad.'}</p>`)}
+      ${when(!list.length, () => '<p class="hint">No captains yet. Open somebody with a name and give them a squad.</p>')}
       ${when(list.length > v.shown, () => button('more', `Show more (${list.length - v.shown} left)`))}`}`;
+}
+
+/** The common folk, gathered by what they do. */
+function workersList(p: Page): string {
+  const { s, v } = p;
+  const groups = CALLING_IDS.map((id) => ({ id, folk: s.villagers.filter((o) => o.calling === id) })).filter((g) => g.folk.length);
+  if (!groups.length) return '<p class="hint">Nobody yet. Welcome a porter, then give them a post in a building.</p>';
+  return `<div class="cards">${each(groups, ({ id, folk }) => {
+    const def = CALLINGS[id];
+    const level = Math.round(folk.reduce((n, o) => n + o.level, 0) / folk.length);
+    const open = v.folk === id;
+    const main = (Object.keys(STAT_NAMES) as StatId[]).reduce((a, k) => (folk[0].stats[k] > folk[0].stats[a] ? k : a));
+    return `${button('folk', `<span class="pic">${face(p, folk[0], 1.5)}</span><span class="txt"><b>${def.name} × ${folk.length}</b><small>Level ${level} on average. Best at ${STAT_NAMES[main].toLowerCase()}.</small></span>`, { a: id, cls: 'card', on: open })}
+      ${when(open, () => `<ul class="rows folk">${each(folk, (o) => `<li><span>Level ${o.level}. ${doing(s, o)}</span>${button('villager', 'Open', { a: o.id, cls: 'btn small' })}</li>`)}</ul>`)}`;
+  })}</div>`;
 }
 
 function rankingList(p: Page): string {
@@ -150,13 +168,14 @@ export function villagerPanel(p: Page): string {
       <label>Experience ${Math.floor(o.xp)} of ${next}</label>${meter(o.xp / next, 'gold')}
       <label>Stamina ${Math.round(o.stamina)}</label>${meter(o.stamina / 100, o.stamina < 25 ? 'red' : 'green')}
     </div></div>
-    ${o.hero ? heroNote(o) : plainNote(o)}
+    ${o.hero ? heroNote(o) : o.calling ? `<p class="hint">One of the common folk. They become whatever their post needs, up to level ${COMMON_LEVEL}. Give them another post and they learn that trade instead.</p>` : plainNote(o)}
+    ${when(o.from, () => `<p class="hint">Came here from ${esc(o.from as string)}.</p>`)}
     <ul class="traits">${each(o.traits, (t) => `<li><b>${esc(TRAITS[t].name)}</b><small>${esc(TRAITS[t].note)}</small></li>`)}</ul>
     ${when(best.length, () => `<div class="honours">${each(best, (h) => button('honour', `<b class="place p${h.place}">${h.place}</b>${RANKINGS[h.id].name}`, { a: h.id, cls: 'chip', label: `Number ${h.place}, ${RANKINGS[h.id].name}` }))}</div>`)}
     <div class="stats">${each(Object.keys(STAT_NAMES) as StatId[], (k) => `<div><span>${STAT_NAMES[k]}</span><b>${o.stats[k]}</b>${meter(o.stats[k] / Math.max(40, ...Object.values(o.stats)), 'blue')}</div>`)}</div>
     <h3>Post</h3>
-    <div class="pair">${post ? `${button('building', esc(BUILDINGS[post.kind].name), { a: post.id })}${button('assign', 'Release', { a: o.id, b: '' })}` : `<p class="hint">Free to carry up to ${carryLimit(o)} goods at a time. Open a building to give ${esc(o.name)} a post.</p>`}${button('find', 'Show on map', { a: o.id })}</div>
-    ${button('train', `${icon('renown')}Train at the dojo`, { a: o.id, off: training.ok ? null : training.why })}
+    <div class="pair">${post ? `${button('building', esc(BUILDINGS[post.kind].name), { a: post.id })}${button('assign', 'Release', { a: o.id, b: '' })}` : `<p class="hint">Free to carry up to ${carryLimit(o)} goods at a time. Open a building to give ${o.calling ? 'them' : esc(o.name)} a post.</p>`}${button('find', 'Show on map', { a: o.id })}</div>
+    ${when(!o.calling, () => button('train', `${icon('renown')}Train at the dojo`, { a: o.id, off: training.ok ? null : training.why }))}
 
     <h3>Gear</h3>
     <div class="slots">${each(GEAR_SLOTS, (k) => button('slot', `<small>${SLOT_NAMES[k]}</small><b>${o.gear[k] ? esc(GEAR[o.gear[k] as string].name) : 'Empty'}</b>`, { a: k, cls: `slot${o.gear[k] ? '' : ' empty'}`, on: slot === k }))}</div>
@@ -168,12 +187,12 @@ export function villagerPanel(p: Page): string {
         ${when(!spare.length, () => `<p class="hint">${k === 'pet' ? 'Companions are found on expeditions or sold by caravans.' : 'None spare. Make some under People, Gear.'}</p>`)}`;
     })}
 
-    <h3>In battle</h3>
+    ${when(!o.calling, () => `<h3>In battle</h3>
     <p>${esc(UNITS[cls].name)}, strength ${squadPower(hero)}, with ${many(hero.troops, 'soldier')}. <b>${esc(SKILLS[UNITS[cls].skill].name)}:</b> ${esc(SKILLS[UNITS[cls].skill].note)}</p>
     ${matchNote(cls)}
-    ${button('squad', o.squad ? 'Leads a squad' : 'Lead a squad', { a: o.id, cls: 'btn toggle', on: o.squad })}
+    ${button('squad', o.squad ? 'Leads a squad' : 'Lead a squad', { a: o.id, cls: 'btn toggle', on: o.squad })}`)}
 
     <h3>Gifts <small>three of anything; ${many(o.gifts, 'gift')} so far</small></h3>
     <div class="chips">${each(gifts, (g) => button('gift', `${good(g)}<small>${giftLine(g)}</small>`, { a: o.id, b: g, cls: 'chip', label: `Give three ${g}` }))}</div>
-    ${when(!o.hero, () => `<h3>Moving on</h3><p class="hint">Say goodbye to make room for somebody else. Their gear goes back to the store.</p>${button('farewell', p.v.sure === `farewell${o.id}` ? `Tap again: ${esc(o.name)} will leave for good` : 'Say goodbye', { a: o.id, off: farewellProblem(s, o.id) })}`)}`;
+    ${when(!o.hero, () => `<h3>Moving on</h3><p class="hint">Say goodbye to make room for somebody else. Their gear goes back to the store.</p>${button('farewell', p.v.sure === `farewell${o.id}` ? `Tap again: ${esc(called(o))} will leave for good` : 'Say goodbye', { a: o.id, off: farewellProblem(s, o.id) })}`)}`;
 }

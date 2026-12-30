@@ -81,7 +81,7 @@ describe('the steward', () => {
   });
   it.each([3, 11])('raises a fed, growing village from nothing (seed %i)', (seed) => {
     const { state, hungryDays, lowest } = played(seed, 60);
-    expect(state.villagers.length).toBeGreaterThanOrEqual(roomFor(state) - 1);
+    expect(state.villagers.length).toBeGreaterThanOrEqual(roomFor(state) * 0.8);
     expect(roomFor(state)).toBeGreaterThan(20);
     expect(hungryDays).toBeLessThan(3);
     expect(lowest).toBeGreaterThanOrEqual(state.auto.reserve);

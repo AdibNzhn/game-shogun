@@ -4,6 +4,7 @@
  * `advanceVillage` takes one draft, runs fixed 0.1 s steps on it and returns it, so
  * the caller's old state is never touched. All lookups go through the Layout cache.
  */
+import { COMMON_LEVEL, retrain } from './callings';
 import { HANDS, BUILDINGS, CROPS, DAY_SECONDS, DAYS_PER_SEASON, GOODS, OFF_SEASON_GROWTH, RANKS, RECIPES, TRAVELLERS, TRAVELLER_KINDS } from './data';
 import { checkGoal, startDay } from './dailyLife';
 import { findPath } from './pathfinding';
@@ -271,9 +272,13 @@ function stroll(sim: Sim, v: Villager): void {
 
 export function gainXp(sim: { s: GameState; events: SimEvent[] }, v: Villager, xp: number, stat: 'might' | 'agility' | 'wit' | 'craft'): void {
   v.xp += xp;
-  while (v.xp >= xpToNext(v.level) && v.level < MAX_LEVEL) {
+  while (v.xp >= xpToNext(v.level) && v.level < (v.calling ? COMMON_LEVEL : MAX_LEVEL)) {
     v.xp -= xpToNext(v.level);
     v.level++;
+    if (v.calling) {
+      retrain(sim.s, v);
+      continue;
+    }
     v.stats[stat]++;
     const all = ['might', 'agility', 'wit', 'craft'] as const;
     v.stats[all[randInt(sim.s, 0, 3)]]++;

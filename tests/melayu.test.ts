@@ -78,6 +78,7 @@ describe('Tanah Melayu', () => {
       gifts++;
     }
     expect(gifts).toBeGreaterThan(6);
+    s.famed = 5;
     const before = s.villagers.length;
     startDay(s, []);
     startDay(s, []);
