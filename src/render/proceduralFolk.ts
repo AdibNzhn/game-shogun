@@ -4,7 +4,7 @@ import type { Drawn } from './proceduralBuildings';
 import { hex, Pixels, shade } from './pixels';
 import type { RGB } from './pixels';
 
-export type Hat = 'none' | 'straw' | 'bun' | 'band' | 'court' | 'hood' | 'tanjak' | 'sanggul';
+export type Hat = 'none' | 'straw' | 'bun' | 'band' | 'court' | 'hood' | 'tanjak';
 export type Pose = 'stand' | 'stepA' | 'stepB' | 'work';
 
 export interface WalkerLook {
@@ -72,20 +72,15 @@ export function drawWalker(l: WalkerLook, seated = false): Drawn {
     case 'band': px.rect(x + 1, y + 4, 9, 1, hex('#efe6d0')); px.rect(x - 1, y + 4, 2, 2, hex('#efe6d0')); break;
     case 'court': px.rect(x + 3, y - 3, 5, 5, hex('#26222e')); px.rect(x + 1, y + 1, 9, 1, hex('#26222e')); break;
     case 'hood': px.rect(x, y + 2, 9, 4, shade(robe, 0.7)); px.rect(x, y + 5, 3, 6, shade(robe, 0.7)); px.rect(x + 3, y + 8, 7, 3, shade(robe, 0.6)); break;
-    // The folded headcloth of Tanah Melayu, and a bun pinned with jasmine.
+    // The folded headcloth of Tanah Melayu.
     case 'tanjak':
       px.rect(x + 1, y + 1, 10, 3, shade(robe, 0.9));
       px.rect(x + 1, y + 3, 10, 1, THREAD);
       for (let j = 0; j < 4; j++) px.rect(x + 1 - (j >> 1), y - j, 8 - j * 2, 1, shade(robe, 1.15));
       break;
-    case 'sanggul':
-      px.rect(x - 1, y + 3, 4, 5, hair);
-      px.rect(x, y + 2, 2, 2, hex('#fffaf0'));
-      px.rect(x + 2, y + 1, 1, 1, THREAD);
-      break;
     case 'none': break;
   }
-  if (l.hat === 'tanjak' || l.hat === 'sanggul') {
+  if (l.hat === 'tanjak') {
     // Songket at the waist.
     for (let j = 0; j < 5; j++) for (let i = 0; i < 10; i++) px.set(x + 1 + i, y + 18 + j, (i + j) % 3 === 0 && (i - j + 9) % 3 === 0 ? THREAD : shade(hex('#6e2138'), i < 3 ? 1.3 : i > 7 ? 0.75 : 1));
     px.rect(x + 1, y + 17, 10, 1, THREAD);

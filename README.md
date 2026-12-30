@@ -1,6 +1,6 @@
 # Shogun Hamlet
 
-A browser village sim and clan-war game set in invented feudal islands. TypeScript, Vite, Canvas 2D, no runtime libraries.
+A browser village sim and clan-war game on the real map of Japan, with Tanah Melayu across the sea. TypeScript, Vite, Canvas 2D, no runtime libraries.
 
 **Play:** https://adibnzhn.github.io/game-shogun/
 
@@ -25,6 +25,8 @@ npm test         # rules, saves, pathfinding, battles
 | `src/game/fieldEffects.ts`, `scouting.ts` | What weather and ground do to each kind of soldier, and the report shown before a fight |
 | `src/game/heroes.ts`, `challenges.ts` | Named companions with one gift and one flaw, and the challengers and beasts who come to the gate |
 | `src/game/data.ts` (`MELAYU_UNITS`, `melayu(...)`), `src/render/proceduralMelayu.ts` | Tanah Melayu: five houses on a second map, their soldiers, elephants, palms and palaces |
+| `src/game/atlas.ts`, `tools/make-atlas.py`, `src/render/atlasData.ts` | The two campaign maps: real coasts and borders from Natural Earth (public domain), and which prefectures or states make up each province |
+| `src/game/data.ts` (`LEADERS`) | The people remembered in each province, who join whoever wins it. The village, the other heroes and the challengers are invented |
 | `src/render/proceduralMounts.ts` | Horses, the stag and the elephant as villagers ride them about the village |
 | `src/game/lesson.ts` | The opening lessons on three provinces, step by step |
 | `src/game/world.ts`, `pathfinding.ts` | Terrain, plots, cached layout, A* |

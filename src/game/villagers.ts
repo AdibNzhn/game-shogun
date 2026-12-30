@@ -1,6 +1,6 @@
 /** What a villager is worth: at work, on the road and in the field. */
 import { GEAR, TECHS, TRAITS, UNITS } from './data';
-import { HEROES, heroTrait, perksOf } from './heroes';
+import { heroTrait, originOf, perksOf } from './heroes';
 import type { Dress, GameState, GearDef, GearSlot, HeroSpec, Perks, StatId, TechEffect, TraitDef, UnitClass, Villager } from './types';
 
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'armor', 'mount', 'pet'];
@@ -71,7 +71,7 @@ export function heroSpecOf(state: GameState, v: Villager): HeroSpec {
     perks: perksFor(v),
     beast: null,
     companion: (v.gear.pet && GEAR[v.gear.pet].beast) || null,
-    land: (v.hero && HEROES[v.hero].land) || 'isles',
+    land: originOf(v),
   };
 }
 

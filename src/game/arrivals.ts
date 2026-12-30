@@ -1,11 +1,11 @@
 /** People with names who come to live here: from provinces won, foes beaten and a growing reputation. */
 import { asCommon, called, named, retrain } from './callings';
 import { CHALLENGES } from './challenges';
-import { BUILDINGS, CLAN_IDS, CLANS, RANKS } from './data';
+import { BUILDINGS, CLAN_IDS, CLANS, LEADERS, RANKS } from './data';
 import { rand, randInt } from './rng';
 import { rankOf, roomFor } from './rules';
 import { draftOf, newVillager } from './state';
-import type { ChallengeId, GameState, Result, StatId, Villager } from './types';
+import type { Bent, ChallengeId, GameState, Result, StatId, Villager } from './types';
 import { layoutOf, tileX, tileY } from './world';
 
 export const nameRoom = (s: GameState): number => RANKS[rankOf(s.renown)].names;
@@ -43,7 +43,6 @@ export function moveIn(s: GameState, dress: (v: Villager) => Villager): { who: V
   return { who, left };
 }
 
-type Bent = 'fighter' | 'runner' | 'scholar' | 'maker' | 'farmhand';
 const BENTS: Record<Bent, { say: string; main: StatId; second: StatId }> = {
   fighter: { say: 'a fighter', main: 'might', second: 'agility' },
   runner: { say: 'a fast runner', main: 'agility', second: 'might' },
@@ -53,8 +52,8 @@ const BENTS: Record<Bent, { say: string; main: StatId; second: StatId }> = {
 };
 
 /** Somebody new with a name and strengths of their own, not yet living here. Edits only the dice and ids of the draft. */
-function stranger(s: GameState, from: string, level: number, martial: number): { who: Villager; say: string } {
-  const bent: Bent = rand(s) < martial ? (rand(s) < 0.7 ? 'fighter' : 'runner') : (['scholar', 'maker', 'farmhand', 'runner'] as const)[randInt(s, 0, 3)];
+function stranger(s: GameState, from: string, level: number, martial: number, known?: Bent): { who: Villager; say: string } {
+  const bent: Bent = known ?? rand(s) < martial ? (rand(s) < 0.7 ? 'fighter' : 'runner') : (['scholar', 'maker', 'farmhand', 'runner'] as const)[randInt(s, 0, 3)];
   const { main, second, say } = BENTS[bent];
   const at = Math.max(1, Math.min(30, Math.round(level)));
   const v = newVillager(s, -1, 0, 0);
@@ -70,8 +69,25 @@ const settle = (s: GameState, who: Villager): Villager | null =>
  * Somebody with a name asks to join. Returns a line for the player.
  * When every name is taken they wait at the gate until one is free.
  */
-export function joinNamed(s: GameState, from: string, level: number, martial: number): string {
-  const { who, say } = stranger(s, from, level, martial);
+export const joinNamed = (s: GameState, from: string, level: number, martial: number): string => arrive(s, stranger(s, from, level, martial));
+
+/** The leader of a province just won, or somebody else from there when the leader is with you already. */
+export const joinLeader = (s: GameState, clan: string, level: number): string =>
+  arrive(s, hasLeader(s, clan) ? stranger(s, CLANS[clan].province, level, 0.6) : leader(s, clan, level));
+
+const GENERALS = new Set(CLAN_IDS.map((c) => CLANS[c].general));
+/** True for somebody history remembers. */
+export const isLeader = (v: Pick<Villager, 'name'>): boolean => GENERALS.has(v.name);
+export const hasLeader = (s: GameState, clan: string): boolean => [...s.villagers, ...s.waiting].some((v) => v.name === CLANS[clan].general);
+
+function leader(s: GameState, clan: string, level: number): { who: Villager; say: string } {
+  const { general, province } = CLANS[clan];
+  const { who, say } = stranger(s, province, level, 1, LEADERS[clan].bent);
+  return { who: { ...who, name: general }, say };
+}
+
+function arrive(s: GameState, { who, say }: { who: Villager; say: string }): string {
+  const { from } = who;
   if (named(s).length >= nameRoom(s) || !canMoveIn(s)) {
     s.waiting.push(who);
     return `${who.name} from ${from}, ${say}, waits at the gate. Every name here is taken, so open People to let them in.`;
@@ -134,10 +150,17 @@ export function letIn(state: GameState, id: number): Result {
   return { ok: true, state: s, text };
 }
 
+const callLeader = (s: GameState, id: string): number => s.waiting.push(leader(s, id, CLANS[id].level * 0.6).who);
+
+/** For saves from before the provinces were real: the leaders of those already won now wait at the gate. `s` is a draft. */
+export function callLeaders(s: GameState): void {
+  for (const id of CLAN_IDS) if (s.provinces[id].owned && !hasLeader(s, id)) callLeader(s, id);
+}
+
 /** For older saves: whoever should have come from each victory and rank, and did not, now waits. `s` is a draft. */
 export function callBack(s: GameState): void {
   const from = (place: string): number => s.villagers.filter((v) => v.from === place).length;
-  for (const id of CLAN_IDS) if (s.provinces[id].owned && !from(CLANS[id].province)) s.waiting.push(stranger(s, CLANS[id].province, CLANS[id].level * 0.6, 0.6).who);
+  for (const id of CLAN_IDS) if (s.provinces[id].owned && !from(CLANS[id].province)) callLeader(s, id);
   const road = (Object.keys(CHALLENGES) as ChallengeId[]).filter((c) => s.beaten[c] && !CHALLENGES[c].hero).length;
   for (let n = from('the road'); n < road; n++) s.waiting.push(stranger(s, 'the road', 8, 0.7).who);
   for (let n = from('far away'); n < rankOf(s.renown); n++) s.waiting.push(stranger(s, 'far away', 4 + n * 3, 0.5).who);

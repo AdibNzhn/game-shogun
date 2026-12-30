@@ -142,13 +142,13 @@ describe('people with names', () => {
     const s = { ...newGame(5), renown: 700, beaten: { boars: 1 } };
     s.provinces.sagiri.owned = true;
     s.provinces.tobikuma.owned = true;
-    s.villagers[0].from = 'Reedmere';
+    s.villagers[0].from = 'Hizen';
     const raw = JSON.parse(serialise(s));
     delete raw.waiting;
     const back = deserialise(JSON.stringify(raw));
     const from = back.waiting.map((v) => v.from);
-    expect(from).toContain('Fernhollow');
-    expect(from).not.toContain('Reedmere');
+    expect(from).toContain('Hyuga');
+    expect(from).not.toContain('Hizen');
     expect(from.filter((f) => f === 'far away')).toHaveLength(3);
     expect(new Set([...back.villagers, ...back.waiting].map((v) => v.id)).size).toBe(back.villagers.length + back.waiting.length);
     expect(back.nextId).toBeGreaterThan(Math.max(...back.waiting.map((v) => v.id)));

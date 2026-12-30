@@ -3,9 +3,10 @@ import {
   BUILDINGS, CLAN_COLOURS, CLAN_IDS, CLANS, CROPS, EXPEDITIONS, FAMILY_NAMES, FORMATIONS, GEAR, GIVEN_NAMES, GOOD_IDS, GOODS, RANKS, RECIPES, TECHS, TRAIT_IDS, TRAITS,
 } from './data';
 import { CHALLENGE_IDS, CHALLENGES } from './challenges';
-import { callBack } from './arrivals';
+import { OLD_PLACES } from './atlas';
+import { callBack, callLeaders } from './arrivals';
 import { asCommon, CALLINGS, retrain } from './callings';
-import { HEROES } from './heroes';
+import { HEROES, OLD_NAMES } from './heroes';
 import { rankOf } from './rules';
 import { pick, rand, randInt } from './rng';
 import type { Building, BuildingId, ChallengeId, ExpeditionId, GameState, GearSlot, GoodId, HeroId, ProvinceState, StatId, Villager } from './types';
@@ -73,7 +74,7 @@ export function newGame(seed: number, clanName = 'Hinata', clanColour = CLAN_COL
     challenge: null, beaten: {}, visitor: null, lesson: null,
     settings: { sfx: true, music: false, sheetArt: true, autoSkills: false },
     auto: { on: false, reserve: 100, work: true, captains: true, settle: true, trade: true, study: true, build: true, upgrade: true, land: true, trips: true, festival: true, raids: false },
-    asIs: false, famed: 0, waiting: [],
+    asIs: false, famed: 0, waiting: [], atlas: 1,
   };
   const manor = newBuilding(state.nextId++, 'manor', 38, 40);
   const house = newBuilding(state.nextId++, 'house', 35, 40);
@@ -270,7 +271,8 @@ export function deserialise(text: string): GameState {
       stats: Object.fromEntries((['might', 'agility', 'wit', 'craft'] as StatId[]).map((s) => [s, num(stats[s], 4)])) as Record<StatId, number>,
       traits: made.traits.filter((t) => t in TRAITS),
       calling: typeof v.calling === 'string' && v.calling in CALLINGS ? (v.calling as Villager['calling']) : null,
-      from: typeof v.from === 'string' ? v.from : null,
+      name: OLD_NAMES[made.name] !== undefined && OLD_NAMES[made.name] === v.hero ? HEROES[OLD_NAMES[made.name]].name : made.name,
+      from: typeof v.from === 'string' ? CLANS[OLD_PLACES[v.from]]?.province ?? v.from : null,
       hero: typeof v.hero === 'string' && v.hero in HEROES ? (v.hero as Villager['hero']) : null,
       gear: Object.fromEntries(slots.map((s) => [s, typeof gear[s] === 'string' && GEAR[gear[s]]?.slot === s ? gear[s] : null])) as Villager['gear'],
       deeds: { hours: num(deeds.hours, 0), hauled: num(deeds.hauled, 0), sold: num(deeds.sold, 0), wins: num(deeds.wins, 0) },
@@ -342,6 +344,8 @@ export function deserialise(text: string): GameState {
   state.nextId = Math.max(state.nextId, 1, ...state.buildings.map((b) => b.id + 1), ...state.villagers.map((v) => v.id + 1), ...state.waiting.map((v) => v.id + 1));
   // Newcomers were once turned away for good when every name was taken. They have come back.
   if (raw.waiting === undefined && state.lesson === null) callBack(state);
+  if (raw.atlas === undefined && state.lesson === null) callLeaders(state);
+  state.atlas = 1;
   return state;
 }
 

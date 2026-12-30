@@ -486,6 +486,7 @@ export class App {
 
       case 'clan': view.clan = a; audio.play('page'); break;
       case 'land': view.clan = a === 'melayu' ? MELAYU_IDS[0] : null; audio.play('page'); break;
+      case 'whole': view.whole = !view.whole; audio.play('page'); break;
       case 'formation': this.state = { ...s, formation: a as FormationId }; audio.play('click'); break;
       case 'envoy': this.run(sendGift(s, a), 'coin'); break;
       case 'truce': this.run(askTruce(s, a), 'bell'); break;
@@ -877,6 +878,7 @@ export class App {
       render(this.at('body'), `${step ? `<p class="lessonline"><b>${esc(step.title)}.</b> ${esc(step.text)}</p>` : ''}${def.html(page)}`);
     }
     else this.at('hud').classList.remove('covered');
+    this.centreMap();
     this.paintTool();
     this.teach();
   }
@@ -936,8 +938,22 @@ export class App {
     return { tiles: c.tiles, bad: c.coins > this.state.coins };
   }
 
+  /** Which campaign map is on show, or nothing. */
+  private sheet = '';
+
   private roadCost(line: number[]): number {
     return line.reduce((n, i) => n + (this.state.tiles[i] === Overlay.road || roadProblem(this.state, i) ? 0 : roadPrice(this.state, i)), 0);
+  }
+
+  /** The campaign map is larger than its frame, so show the chosen province when the map first opens. */
+  private centreMap(): void {
+    const { view: v } = this;
+    const map = v.panel === 'clans' ? this.at('body').querySelector('.map') : null;
+    const sheet = map?.firstElementChild?.className ?? '';
+    if (sheet === this.sheet) return;
+    this.sheet = sheet;
+    const spot = map?.querySelector<HTMLElement>('.prov[aria-pressed=true]');
+    if (map && spot) map.scrollTo({ left: spot.offsetLeft - map.clientWidth / 2, top: spot.offsetTop - map.clientHeight / 2 });
   }
 
   private paintTool(): void {

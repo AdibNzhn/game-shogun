@@ -1,9 +1,10 @@
 /** Every balance table. Change numbers here; no rules live in this file. */
 import type {
-  BeastId, BuildingDef, BuildingId, ClanDef, ComboDef, CropDef, CropId, ExpeditionDef, ExpeditionId, FieldEffect, FormationDef, FormationId,
+  BeastId, Bent, BuildingDef, BuildingId, ClanDef, ComboDef, CropDef, CropId, ExpeditionDef, ExpeditionId, FieldEffect, FormationDef, FormationId,
   GearDef, GoalDef, GoodDef, GoodId, HeroId, Perks, ProvinceTerrain, RankDef, RecipeDef, RecipeId, SeasonId, SkillDef, SkillId, TechDef, TechId,
   TraitDef, TraitId, TravellerDef, TravellerKind, UnitClass, UnitDef, WeatherDef, WeatherId,
 } from './types';
+import { jp, my } from './atlas';
 
 export const keys = <K extends string>(table: Record<K, unknown>): K[] => Object.keys(table) as K[];
 
@@ -189,7 +190,7 @@ export const GEAR: Record<string, GearDef> = {
   istinggar: { name: 'Thunder istinggar', slot: 'weapon', note: 'A long Malay matchlock, silver from butt to muzzle.', cost: gearCost(5200), forged: false, land: 'melayu', unit: 'gunner', attack: 34 },
   sumpit: { name: 'Sumpit and darts', slot: 'weapon', note: 'A blowpipe as long as a man, and a short blade for afterwards.', cost: gearCost(3600), forged: false, land: 'melayu', unit: 'ninja', attack: 26 },
   keris: { name: 'Keris of seven waves', slot: 'weapon', note: 'The blade ripples like water. It is never drawn in jest.', cost: gearCost(4800), forged: false, land: 'melayu', unit: 'samurai', attack: 30 },
-  kerisPurnama: { name: 'Keris Purnama', slot: 'weapon', note: 'Thirteen waves, and a hilt of moonlight. The heart of Tanah Melayu.', cost: gearCost(20000), forged: false, land: 'melayu', unit: 'samurai', attack: 42, morale: 15 },
+  kerisPurnama: { name: 'Keris Taming Sari', slot: 'weapon', note: 'The keris of the old tales. Whoever carries it cannot be hurt, they say.', cost: gearCost(20000), forged: false, land: 'melayu', unit: 'samurai', attack: 42, morale: 15 },
 
   packPony: { name: 'Pack pony', slot: 'mount', note: 'Carries goods for its owner. Too sensible for war.', cost: gearCost(160), forged: true, tech: 'warHorses', haul: 6, speed: 0.2 },
   bayHorse: { name: 'Bay horse', slot: 'mount', note: 'A war horse. Its rider fights as cavalry.', cost: gearCost(420), forged: true, tech: 'warHorses', attack: 4, speed: 0.4, haul: 3 },
@@ -282,7 +283,7 @@ export const GOALS: GoalDef[] = [
   { title: 'Hold six provinces', hint: 'Walled provinces need gates broken. Matchlocks and siege craft help.', check: { kind: 'provinces', count: 6 }, coins: 900, renown: 80 },
   { title: 'A town of thirty', hint: 'A market town has room for them. Raise your standing, then build farmhouses.', check: { kind: 'villagers', count: 30 }, coins: 1200, renown: 100 },
   { title: 'Fold thirty blades', hint: 'Ronin pay well for them.', check: { kind: 'made', id: 'blades', count: 30 }, coins: 1500, renown: 120 },
-  { title: 'Unite the islands', hint: 'The Obsidian Court falls last.', check: { kind: 'provinces', count: 29 }, coins: 5000, renown: 500 },
+  { title: 'Unite the islands', hint: 'Edo falls last.', check: { kind: 'provinces', count: 29 }, coins: 5000, renown: 500 },
   { title: 'Win Tanah Melayu', hint: 'Five houses across the sea. Each can be beaten, or befriended.', check: { kind: 'melayu', count: 5 }, coins: 50000, renown: 5000 },
 ];
 
@@ -365,7 +366,6 @@ export const SEASON_WEATHER: Record<SeasonId, number[]> = {
 export const MELAYU_WEATHER = [6, 6, 1, 0, 2];
 
 /** Your own land on the campaign map. */
-export const HOME_AT: [number, number] = [17, 41];
 
 const clan = (
   name: string, province: string, general: string, colour: string, terrain: ClanDef['terrain'], at: [number, number], links: string[],
@@ -377,50 +377,93 @@ const melayu = (
   level: number, walls: ClanDef['walls'], temper: number, army: UnitClass[], formation: FormationId, sends: HeroId, prize: string, boss = false,
 ): ClanDef => ({ ...clan(name, province, general, colour, terrain, at, links, level, walls, temper, army, formation, boss), land: 'melayu', sends, prize });
 
-/** Clans, places and people are invented. `links` need only be listed from one side. */
+/**
+ * Real provinces, held by people who are remembered there. History is only borrowed: they did not all live
+ * at one time, and who was strong or weak is up to the game. The ids are older than the names, and stay
+ * as they are so that saves keep working. `links` need only be listed from one side.
+ */
 export const CLANS: Record<string, ClanDef> = {
-  sagiri: clan('Sagiri', 'Reedmere', 'Sagiri Tomoe', '#5f8f7a', 'marsh', [23, 47], ['home'], 1, 0, 0.2, ['militia', 'militia'], 'looseLeaves'),
-  tobikuma: clan('Tobikuma', 'Fernhollow', 'Tobikuma Daisuke', '#7a5a3a', 'forest', [25, 36], ['home', 'sagiri'], 1, 0, 0.3, ['militia', 'archer'], 'arrowhead'),
-  isohama: clan('Isohama', 'Shellstrand', 'Isohama Rin', '#3f8fae', 'coast', [13, 52], ['home', 'sagiri'], 2, 0, 0.1, ['militia', 'archer', 'militia'], 'craneWing'),
-  kurosame: clan('Kurosame', 'Blackrain Ford', 'Kurosame Banzo', '#45506b', 'marsh', [33, 45], ['sagiri', 'tobikuma'], 3, 0, 0.6, ['militia', 'samurai', 'archer'], 'arrowhead'),
-  hinokawa: clan('Hinokawa', 'Cedar Steps', 'Hinokawa Aya', '#4e7f3d', 'forest', [33, 33], ['tobikuma', 'kurosame'], 3, 0, 0.3, ['archer', 'archer', 'militia'], 'craneWing'),
-  amagiri: clan('Amagiri', 'Mist Terrace', 'Amagiri Sosuke', '#8b94a8', 'mountain', [28, 26], ['tobikuma', 'hinokawa'], 4, 0, 0.4, ['ninja', 'militia', 'archer'], 'looseLeaves'),
-  umikaze: clan('Umikaze', 'Gull Point', 'Umikaze Jiro', '#2f77a0', 'coast', [37, 53], ['kurosame'], 4, 0, 0.2, ['samurai', 'archer', 'militia'], 'stoneWall'),
-  ishimori: clan('Ishimori', 'Stonegrove', 'Ishimori Gensai', '#77736a', 'mountain', [41, 41], ['kurosame', 'hinokawa', 'umikaze'], 5, 1, 0.5, ['militia', 'samurai', 'archer'], 'stoneWall'),
-  yamabuki: clan('Yamabuki', 'Goldbroom', 'Yamabuki Hana', '#cf9a2a', 'plain', [40, 28], ['hinokawa', 'amagiri', 'ishimori'], 5, 0, 0.3, ['cavalry', 'militia', 'archer'], 'arrowhead'),
-  kazehaya: clan('Kazehaya', 'Windward Pass', 'Kazehaya Shun', '#59a08e', 'mountain', [46, 48], ['umikaze', 'ishimori'], 6, 0, 0.7, ['cavalry', 'cavalry', 'militia'], 'arrowhead'),
-  shiranami: clan('Shiranami', 'White Breakers', 'Shiranami Oto', '#9fb8c6', 'coast', [47, 56], ['umikaze', 'kazehaya'], 7, 0, 0.4, ['ninja', 'ninja', 'archer', 'samurai'], 'looseLeaves'),
-  tsukigata: clan('Tsukigata', 'Moon Weir', 'Tsukigata Rei', '#6d6fb0', 'plain', [49, 37], ['ishimori', 'yamabuki', 'kazehaya'], 7, 1, 0.4, ['samurai', 'archer', 'archer', 'militia'], 'craneWing'),
-  raimei: clan('Raimei', 'Thunderfell', 'Raimei Doan', '#d0b13a', 'mountain', [47, 23], ['yamabuki', 'tsukigata'], 8, 0, 0.8, ['gunner', 'samurai', 'militia', 'militia'], 'stoneWall'),
-  akagane: clan('Akagane', 'Copper Hollow', 'Akagane Tetsu', '#b0623a', 'mountain', [55, 29], ['tsukigata', 'raimei'], 9, 1, 0.6, ['gunner', 'gunner', 'militia', 'samurai'], 'stoneWall'),
-  hoshimi: clan('Hoshimi', 'Starwatch', 'Hoshimi Akari', '#4c5fa8', 'plain', [55, 43], ['tsukigata', 'kazehaya'], 9, 1, 0.2, ['archer', 'archer', 'samurai', 'cavalry'], 'craneWing'),
-  murasame: clan('Murasame', 'Drizzle Down', 'Murasame Kiku', '#5c8296', 'marsh', [56, 52], ['shiranami', 'kazehaya', 'hoshimi'], 10, 0, 0.6, ['samurai', 'samurai', 'ninja', 'archer'], 'arrowhead'),
-  onibi: clan('Onibi', 'Foxfire Fen', 'Onibi Yasha', '#6fae5a', 'marsh', [64, 47], ['hoshimi', 'murasame'], 11, 0, 0.9, ['ninja', 'ninja', 'ninja', 'gunner'], 'looseLeaves'),
-  shimotsuki: clan('Shimotsuki', 'Frostmoor', 'Shimotsuki Ren', '#a9c4d4', 'plain', [55, 17], ['raimei', 'akagane'], 11, 0, 0.5, ['cavalry', 'archer', 'samurai', 'cavalry'], 'arrowhead'),
-  kagerou: clan('Kagerou', 'Heathaze Plain', 'Kagerou the Veiled', '#c76b3a', 'plain', [62, 36], ['akagane', 'hoshimi'], 12, 2, 0.8, ['cavalry', 'samurai', 'archer', 'gunner', 'ninja'], 'craneWing', true),
-  tatsumaki: clan('Tatsumaki', 'Whirl Strait', 'Tatsumaki Nami', '#2d8c8c', 'coast', [70, 54], ['murasame', 'onibi'], 13, 0, 0.6, ['samurai', 'archer', 'ninja', 'archer'], 'looseLeaves'),
-  hagoromo: clan('Hagoromo', 'Feather Cape', 'Hagoromo Shizu', '#c98fae', 'coast', [64, 11], ['shimotsuki'], 13, 1, 0.2, ['archer', 'archer', 'gunner', 'samurai'], 'craneWing'),
-  kuzunoha: clan('Kuzunoha', 'Vinegate', 'Kuzunoha Maro', '#7b9a3e', 'forest', [65, 24], ['akagane', 'shimotsuki', 'kagerou'], 14, 1, 0.5, ['militia', 'militia', 'samurai', 'archer', 'ninja'], 'stoneWall'),
-  nagareboshi: clan('Nagareboshi', 'Fallstar Heights', 'Nagareboshi Goh', '#8157a6', 'mountain', [71, 41], ['kagerou', 'onibi'], 15, 1, 0.7, ['gunner', 'gunner', 'samurai', 'cavalry'], 'stoneWall'),
-  enjin: clan('Enjin', 'Ember Crags', 'Enjin Kagutsu', '#d1482f', 'mountain', [73, 16], ['hagoromo', 'kuzunoha'], 16, 1, 0.9, ['gunner', 'gunner', 'gunner', 'samurai', 'militia'], 'arrowhead'),
-  arakumo: clan('Arakumo', 'Stormshelf', 'Arakumo Tora', '#50607a', 'coast', [79, 48], ['tatsumaki', 'nagareboshi'], 17, 1, 0.8, ['cavalry', 'cavalry', 'samurai', 'archer', 'ninja'], 'arrowhead'),
-  gekkou: clan('Gekkou', 'Silver Court', 'Gekkou the Pale General', '#b9bccb', 'plain', [75, 30], ['kuzunoha', 'nagareboshi'], 18, 2, 0.7, ['samurai', 'samurai', 'archer', 'cavalry', 'gunner'], 'craneWing', true),
-  fubuki: clan('Fubuki', 'Snowveil', 'Fubuki Setsu', '#cfe2ec', 'mountain', [83, 10], ['enjin'], 19, 1, 0.4, ['ninja', 'archer', 'samurai', 'ninja', 'cavalry'], 'looseLeaves'),
-  tenrai: clan('Tenrai', 'Heavenfall', 'Tenrai Seiryu', '#3a6fc4', 'mountain', [84, 22], ['enjin', 'gekkou', 'fubuki'], 21, 2, 0.6, ['cavalry', 'samurai', 'gunner', 'archer', 'samurai', 'ninja'], 'stoneWall'),
-  kokuten: clan('Kokuten', 'The Obsidian Court', 'Shogun Kokuten Arashi', '#2b2436', 'plain', [88, 36], ['gekkou', 'tenrai', 'arakumo'], 25, 3, 1, ['samurai', 'cavalry', 'gunner', 'archer', 'samurai', 'ninja', 'cavalry'], 'craneWing', true),
+  sagiri: clan('Ryuzoji', 'Hizen', 'Ryuzoji Takanobu', '#5f8f7a', 'marsh', jp(129.95, 33.15), ['home'], 1, 0, 0.2, ['militia', 'militia'], 'looseLeaves'),
+  tobikuma: clan('Ito', 'Hyuga', 'Ito Yoshisuke', '#7a5a3a', 'forest', jp(131.35, 32.2), ['home'], 1, 0, 0.3, ['militia', 'archer'], 'arrowhead'),
+  isohama: clan('Shimazu', 'Satsuma', 'Shimazu Yoshihiro', '#3f8fae', 'coast', jp(130.45, 31.6), ['home', 'tobikuma'], 2, 0, 0.1, ['militia', 'archer', 'militia'], 'craneWing'),
+  kurosame: clan('Tachibana', 'Chikuzen', 'Tachibana Ginchiyo', '#45506b', 'marsh', jp(130.65, 33.65), ['sagiri'], 3, 0, 0.6, ['militia', 'samurai', 'archer'], 'arrowhead'),
+  hinokawa: clan('Otomo', 'Bungo', 'Otomo Sorin', '#4e7f3d', 'forest', jp(131.5, 33.2), ['tobikuma', 'kurosame'], 3, 0, 0.3, ['archer', 'archer', 'militia'], 'craneWing'),
+  amagiri: clan('Amago', 'Izumo', 'Yamanaka Shikanosuke', '#8b94a8', 'mountain', jp(132.95, 35.25), ['ishimori'], 4, 0, 0.4, ['ninja', 'militia', 'archer'], 'looseLeaves'),
+  umikaze: clan('Murakami', 'Iyo', 'Murakami Takeyoshi', '#2f77a0', 'coast', jp(132.75, 33.65), ['hinokawa'], 4, 0, 0.2, ['samurai', 'archer', 'militia'], 'stoneWall'),
+  ishimori: clan('Mori', 'Aki', 'Mori Motonari', '#77736a', 'mountain', jp(132.35, 34.5), ['kurosame', 'umikaze'], 5, 1, 0.5, ['militia', 'samurai', 'archer'], 'stoneWall'),
+  yamabuki: clan('Ukita', 'Bizen', 'Ukita Hideie', '#cf9a2a', 'plain', jp(133.8, 34.85), ['ishimori', 'amagiri'], 5, 0, 0.3, ['cavalry', 'militia', 'archer'], 'arrowhead'),
+  kazehaya: clan('Chosokabe', 'Tosa', 'Chosokabe Motochika', '#59a08e', 'mountain', jp(133.55, 33.5), ['umikaze'], 6, 0, 0.7, ['cavalry', 'cavalry', 'militia'], 'arrowhead'),
+  shiranami: clan('Miyoshi', 'Awa', 'Miyoshi Nagayoshi', '#9fb8c6', 'coast', jp(134.3, 33.95), ['kazehaya', 'yamabuki'], 7, 0, 0.4, ['ninja', 'ninja', 'archer', 'samurai'], 'looseLeaves'),
+  tsukigata: clan('Kuroda', 'Harima', 'Kuroda Kanbei', '#6d6fb0', 'plain', jp(134.7, 35.0), ['yamabuki', 'shiranami'], 7, 1, 0.4, ['samurai', 'archer', 'archer', 'militia'], 'craneWing'),
+  raimei: clan('Saika', 'Kii', 'Saika Magoichi', '#d0b13a', 'mountain', jp(135.45, 33.8), ['shiranami'], 8, 0, 0.8, ['gunner', 'samurai', 'militia', 'militia'], 'stoneWall'),
+  akagane: clan('Matsunaga', 'Yamato', 'Matsunaga Hisahide', '#b0623a', 'mountain', jp(136.0, 34.12), ['raimei'], 9, 1, 0.6, ['gunner', 'gunner', 'militia', 'samurai'], 'stoneWall'),
+  hoshimi: clan('Ashikaga', 'Kyoto', 'Ashikaga Yoshiteru', '#4c5fa8', 'plain', jp(135.4, 35.3), ['tsukigata'], 9, 1, 0.2, ['archer', 'archer', 'samurai', 'cavalry'], 'craneWing'),
+  murasame: clan('Ishida', 'Omi', 'Ishida Mitsunari', '#5c8296', 'marsh', jp(136.1, 35.3), ['hoshimi'], 10, 0, 0.6, ['samurai', 'samurai', 'ninja', 'archer'], 'arrowhead'),
+  onibi: clan('Hattori', 'Iga', 'Hattori Hanzo', '#6fae5a', 'forest', jp(136.27, 34.72), ['akagane', 'murasame'], 11, 0, 0.9, ['ninja', 'ninja', 'ninja', 'gunner'], 'looseLeaves'),
+  shimotsuki: clan('Maeda', 'Kaga', 'Maeda Toshiie', '#a9c4d4', 'plain', jp(136.6, 36.45), ['murasame'], 11, 0, 0.5, ['cavalry', 'archer', 'samurai', 'cavalry'], 'arrowhead'),
+  kagerou: clan('Toyotomi', 'Osaka', 'Toyotomi Hideyoshi', '#c76b3a', 'plain', jp(135.5, 34.62), ['tsukigata', 'raimei', 'hoshimi', 'akagane'], 12, 2, 0.8, ['cavalry', 'samurai', 'archer', 'gunner', 'ninja'], 'craneWing', true),
+  tatsumaki: clan('Kuki', 'Shima', 'Kuki Yoshitaka', '#2d8c8c', 'coast', jp(136.62, 34.3), ['raimei', 'onibi'], 13, 0, 0.6, ['samurai', 'archer', 'ninja', 'archer'], 'looseLeaves'),
+  hagoromo: clan('Imagawa', 'Suruga', 'Imagawa Yoshimoto', '#c98fae', 'coast', jp(138.25, 34.95), ['tatsumaki'], 13, 1, 0.2, ['archer', 'archer', 'gunner', 'samurai'], 'craneWing'),
+  kuzunoha: clan('Saito', 'Mino', 'Saito Dosan', '#7b9a3e', 'forest', jp(136.95, 35.75), ['murasame', 'shimotsuki'], 14, 1, 0.5, ['militia', 'militia', 'samurai', 'archer', 'ninja'], 'stoneWall'),
+  nagareboshi: clan('Sanada', 'Shinano', 'Sanada Yukimura', '#8157a6', 'mountain', jp(137.95, 36.2), ['kuzunoha', 'hagoromo'], 15, 1, 0.7, ['gunner', 'gunner', 'samurai', 'cavalry'], 'stoneWall'),
+  enjin: clan('Date', 'Mutsu', 'Date Masamune', '#d1482f', 'mountain', jp(140.6, 38.4), ['shimotsuki'], 16, 1, 0.9, ['gunner', 'gunner', 'gunner', 'samurai', 'militia'], 'arrowhead'),
+  arakumo: clan('Takeda', 'Kai', 'Takeda Shingen', '#50607a', 'mountain', jp(138.65, 35.65), ['nagareboshi', 'hagoromo'], 17, 1, 0.8, ['cavalry', 'cavalry', 'samurai', 'archer', 'ninja'], 'arrowhead'),
+  gekkou: clan('Oda', 'Owari', 'Oda Nobunaga', '#b9bccb', 'plain', jp(137.2, 35.0), ['kuzunoha', 'tatsumaki', 'hagoromo'], 18, 2, 0.7, ['samurai', 'samurai', 'archer', 'cavalry', 'gunner'], 'craneWing', true),
+  fubuki: clan('Kakizaki', 'Ezo', 'Kakizaki Yoshihiro', '#cfe2ec', 'mountain', jp(142.7, 43.2), ['enjin'], 19, 1, 0.4, ['ninja', 'archer', 'samurai', 'ninja', 'cavalry'], 'looseLeaves'),
+  tenrai: clan('Uesugi', 'Echigo', 'Uesugi Kenshin', '#3a6fc4', 'mountain', jp(138.85, 37.35), ['nagareboshi', 'shimotsuki'], 21, 2, 0.6, ['cavalry', 'samurai', 'gunner', 'archer', 'samurai', 'ninja'], 'stoneWall'),
+  kokuten: clan('Tokugawa', 'Edo', 'Tokugawa Ieyasu', '#2b2436', 'plain', jp(139.75, 35.8), ['arakumo', 'tenrai', 'gekkou', 'enjin'], 25, 3, 1, ['samurai', 'cavalry', 'gunner', 'archer', 'samurai', 'ninja', 'cavalry'], 'craneWing', true),
 
   // Tanah Melayu, on a map of its own.
-  kualaBayu: melayu('Bayu', 'Kuala Bayu', 'Laksamana Rentaka', '#1f8a94', 'coast', [32, 45], [], 43, 1, 0.3, ['gunner', 'militia', 'archer', 'samurai', 'militia', 'gunner'], 'stoneWall', 'awang', 'lembingBayu'),
-  rimbaSakti: melayu('Sakti', 'Rimba Sakti', 'Penghulu Damar', '#3d7d3f', 'forest', [38, 14], ['kualaBayu'], 44, 0, 0.4, ['archer', 'ninja', 'archer', 'ninja', 'militia', 'samurai', 'archer'], 'looseLeaves', 'damak', 'busurRimba'),
-  padangSeroja: melayu('Seroja', 'Padang Seroja', 'Puteri Cempaka', '#c24a86', 'plain', [51, 31], ['kualaBayu', 'rimbaSakti'], 48, 1, 0.2, ['cavalry', 'militia', 'cavalry', 'archer', 'samurai', 'cavalry', 'archer'], 'arrowhead', 'melati', 'gajah'),
-  bukitHalilintar: melayu('Halilintar', 'Bukit Halilintar', 'Panglima Guruh', '#b5402f', 'mountain', [61, 14], ['rimbaSakti', 'padangSeroja'], 51, 2, 0.6, ['gunner', 'samurai', 'gunner', 'militia', 'gunner', 'samurai', 'ninja'], 'stoneWall', 'waja', 'istinggar'),
-  kotaPurnama: melayu('Purnama', 'Kota Purnama', 'Raja Purnama Alam', '#e0b32e', 'plain', [66, 48], ['kualaBayu', 'padangSeroja', 'bukitHalilintar'], 56, 2, 0.4, ['samurai', 'cavalry', 'gunner', 'archer', 'samurai', 'ninja', 'militia'], 'craneWing', 'kesuma', 'kerisPurnama', true),
+  kualaBayu: melayu('Perak', 'Perak', 'Dato’ Maharaja Lela', '#1f8a94', 'coast', my(100.95, 4.6), [], 43, 1, 0.3, ['gunner', 'militia', 'archer', 'samurai', 'militia', 'gunner'], 'stoneWall', 'awang', 'lembingBayu'),
+  rimbaSakti: melayu('Sarawak', 'Sarawak', 'Sharif Masahor', '#3d7d3f', 'forest', my(112.9, 2.7), ['kotaPurnama'], 44, 0, 0.4, ['archer', 'ninja', 'archer', 'ninja', 'militia', 'samurai', 'archer'], 'looseLeaves', 'damak', 'busurRimba'),
+  padangSeroja: melayu('Kelantan', 'Kelantan', 'Tok Janggut', '#c24a86', 'plain', my(102.15, 5.45), ['kualaBayu'], 48, 1, 0.2, ['cavalry', 'militia', 'cavalry', 'archer', 'samurai', 'cavalry', 'archer'], 'arrowhead', 'melati', 'gajah'),
+  bukitHalilintar: melayu('Sabah', 'Sabah', 'Antanum', '#b5402f', 'mountain', my(116.9, 5.3), ['rimbaSakti'], 51, 2, 0.6, ['gunner', 'samurai', 'gunner', 'militia', 'gunner', 'samurai', 'ninja'], 'stoneWall', 'waja', 'istinggar'),
+  kotaPurnama: melayu('Melaka', 'Melaka', 'Hang Jebat', '#e0b32e', 'plain', my(102.4, 2.25), ['kualaBayu', 'padangSeroja'], 56, 2, 0.4, ['samurai', 'cavalry', 'gunner', 'archer', 'samurai', 'ninja', 'militia'], 'craneWing', 'kesuma', 'kerisPurnama', true),
 };
 export const CLAN_IDS = Object.keys(CLANS);
+
+/** What each leader is good at when they come to live with you, and what they are remembered for. */
+export const LEADERS: Record<string, { bent: Bent; tale: string }> = {
+  sagiri: { bent: 'fighter', tale: 'Men called him the Bear of Hizen.' },
+  tobikuma: { bent: 'scholar', tale: 'At his height he held forty-eight castles in Hyuga.' },
+  isohama: { bent: 'fighter', tale: 'At Sekigahara he broke out straight through the enemy front.' },
+  kurosame: { bent: 'fighter', tale: 'She became head of her house at the age of seven.' },
+  hinokawa: { bent: 'scholar', tale: 'He welcomed ships from Portugal and brought cannon to Kyushu.' },
+  amagiri: { bent: 'fighter', tale: 'He is said to have asked the moon for seven troubles and eight pains, if his house could rise again.' },
+  umikaze: { bent: 'runner', tale: 'Lord of the island seafarers who ruled the Inland Sea.' },
+  ishimori: { bent: 'scholar', tale: 'He is said to have told his sons that one arrow breaks, but three together do not.' },
+  yamabuki: { bent: 'fighter', tale: 'The youngest of the five great elders of the Toyotomi.' },
+  kazehaya: { bent: 'fighter', tale: 'He started with one part of Tosa and went on to win most of Shikoku.' },
+  shiranami: { bent: 'scholar', tale: 'From Awa he came to hold the capital itself, before Nobunaga did.' },
+  tsukigata: { bent: 'scholar', tale: 'A strategist whose plans won sieges without storming the walls.' },
+  raimei: { bent: 'maker', tale: 'The name borne by the captains of Saika, the finest gunners in the land.' },
+  akagane: { bent: 'maker', tale: 'The story goes that he broke his famous tea kettle rather than hand it to Nobunaga.' },
+  hoshimi: { bent: 'fighter', tale: 'The shogun who was also a master of the sword.' },
+  murasame: { bent: 'scholar', tale: 'Said to have won his post by serving three cups of tea, each one hotter than the last.' },
+  onibi: { bent: 'runner', tale: 'He helped bring Ieyasu safely home through the hills of Iga.' },
+  shimotsuki: { bent: 'fighter', tale: 'Known in his youth for a very long spear, and later for his good sense.' },
+  kagerou: { bent: 'scholar', tale: 'Born a commoner, he finished uniting Japan in 1590.' },
+  tatsumaki: { bent: 'maker', tale: 'Admiral of the great ships of Ise, said to be plated with iron.' },
+  hagoromo: { bent: 'scholar', tale: 'Called the finest archer on the eastern sea road.' },
+  kuzunoha: { bent: 'scholar', tale: 'The Viper of Mino.' },
+  nagareboshi: { bent: 'fighter', tale: 'He held the Sanada bastion at Osaka against an army many times larger.' },
+  enjin: { bent: 'fighter', tale: 'The One-Eyed Dragon of the north.' },
+  arakumo: { bent: 'fighter', tale: 'The Tiger of Kai, whose banner read wind, forest, fire and mountain.' },
+  gekkou: { bent: 'fighter', tale: 'At Okehazama he beat an army far larger than his own.' },
+  fubuki: { bent: 'runner', tale: 'He traded in the far north, and later took the name Matsumae.' },
+  tenrai: { bent: 'fighter', tale: 'The Dragon of Echigo. He is said to have sent salt to his rival Shingen.' },
+  kokuten: { bent: 'scholar', tale: 'He waited longer than anyone, and became shogun in 1603.' },
+  kualaBayu: { bent: 'fighter', tale: 'He led the rising at Pasir Salak in 1875.' },
+  rimbaSakti: { bent: 'fighter', tale: 'A chief of the Rejang who fought the rule of the Brookes.' },
+  padangSeroja: { bent: 'fighter', tale: 'Haji Mat Hassan of Pasir Puteh, who led the rising of 1915.' },
+  bukitHalilintar: { bent: 'fighter', tale: 'A leader of the Murut, who rose at Rundum in 1915.' },
+  kotaPurnama: { bent: 'fighter', tale: 'In the old tales he is Hang Tuah’s sworn brother, who rose against an unjust order.' },
+};
+
 /** The home islands, and the country across the sea. */
 export const ISLE_IDS = CLAN_IDS.filter((c) => !CLANS[c].land);
 export const MELAYU_IDS = CLAN_IDS.filter((c) => CLANS[c].land === 'melayu');
-/** The royal city, which the other four houses stand behind. */
+/** Melaka, which the other four houses stand behind. */
 export const ROYAL_CITY = 'kotaPurnama';
 
 /**

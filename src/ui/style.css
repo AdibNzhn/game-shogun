@@ -211,7 +211,18 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: s
 .node.known { background: var(--indigo); color: #fff6e0; box-shadow: none; }
 .node[aria-pressed=true] { outline: 3px solid var(--torii); outline-offset: 2px; }
 .war { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
-.isles { position: relative; width: 100%; min-width: 680px; aspect-ratio: 100 / 64; }
+.isles { position: relative; width: 100%; min-width: 1200px; aspect-ratio: 100 / 112; }
+.isles.melayu { min-width: 760px; aspect-ratio: 100 / 52; }
+/* All of Japan at once: crests only, and the chosen name. */
+.isles.whole { min-width: 0; max-width: calc(var(--tall) / 1.12); margin-inline: auto; }
+.isles.whole .prov { min-width: 24px; min-height: 24px; }
+.isles.whole .prov img { width: 20px; height: 20px; }
+.isles.whole .prov:not(.far, [aria-pressed=true]) b { display: none; }
+.isles.whole .prov b { position: absolute; top: 100%; }
+.isles.whole .prov.far { padding: 0; }
+.map { --tall: max(340px, 100vh - 312px); max-height: var(--tall); }
+.state { position: absolute; translate: -50% -50%; font: italic 12px/1 var(--body); color: #2b2125; text-shadow: 0 0 3px #f7f1dd, 0 0 3px #f7f1dd; pointer-events: none; white-space: nowrap; }
+.tale { color: var(--ink-soft); }
 .isles > img { width: 100%; height: 100%; display: block; }
 .prov { position: absolute; translate: -50% -50%; min-width: 44px; min-height: 44px; display: grid; justify-items: center; align-content: center; text-align: center; opacity: .82; }
 .prov b { font: 13px/1 var(--body); background: rgb(43 33 37 / .78); color: #fff6e0; padding: 2px 4px; white-space: nowrap; }

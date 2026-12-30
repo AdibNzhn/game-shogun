@@ -8,7 +8,7 @@
 import { saddleHeight } from './proceduralMounts';
 import { CALLINGS } from '../game/callings';
 import { BUILDINGS } from '../game/data';
-import { HEROES } from '../game/heroes';
+import { HEROES, originOf } from '../game/heroes';
 import { hash2 } from '../game/rng';
 import { darkness, seasonOf } from '../game/rules';
 import { siteProblem } from '../game/commands';
@@ -876,9 +876,9 @@ export function villagerLook(v: Villager, pose: Pose): WalkerLook {
   const armour = v.gear.armor ? GEAR[v.gear.armor].tint : undefined;
   const stealthy = v.gear.weapon !== null && GEAR[v.gear.weapon].unit === 'ninja';
   const home = v.hero ? HEROES[v.hero] : null;
-  const abroad = home?.land === 'melayu';
+  const abroad = originOf(v) === 'melayu';
   return {
-    ...l, robe: abroad ? home.robe ?? l.robe : armour ?? l.robe, hat: abroad ? (v.hero === 'melati' ? 'sanggul' : 'tanjak') : stealthy ? 'hood' : l.hat, pose,
+    ...l, robe: abroad ? home?.robe ?? l.robe : armour ?? l.robe, hat: abroad ? 'tanjak' : stealthy ? 'hood' : l.hat, pose,
     load: v.task.kind === 'deliver' ? LOAD[v.task.good] : null,
     sword: v.gear.weapon !== null && GEAR[v.gear.weapon].unit === 'samurai',
   };

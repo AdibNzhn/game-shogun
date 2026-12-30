@@ -110,7 +110,7 @@ describe('lessons', () => {
     expect(s.lesson).toBe(0);
     expect(advanceLesson(s, { panel: null, clan: null })).toBe(null);
     expect(lessonBars(s, 'sagiri', 'march')).toBeTruthy();
-    const war = LESSON.findIndex((l) => l.title === 'Take Reedmere');
+    const war = LESSON.findIndex((l) => l.title === 'Take Hizen');
     expect(lessonBars({ ...s, lesson: war }, 'sagiri', 'march')).toBe(null);
     expect(lessonBars({ ...s, lesson: war }, 'tobikuma', 'march')).toBeTruthy();
     expect(lessonBars(newGame(1), 'sagiri', 'march')).toBe(null);

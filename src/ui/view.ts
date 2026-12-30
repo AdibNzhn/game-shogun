@@ -32,6 +32,8 @@ export interface View {
   almanacTab: AlmanacTab;
   tech: TechId | null;
   clan: string | null;
+  /** The map of Japan is shrunk to show all of it. */
+  whole: boolean;
   /** Whose report the foe panel shows. */
   foe: 'raid' | 'challenge';
   site: ExpeditionId | null;
@@ -52,7 +54,7 @@ export interface View {
 
 export const newView = (): View => ({
   panel: null, trail: [], tool: { kind: 'none' }, flip: false, building: null, villager: null, buildTab: 'farm', peopleTab: 'all', rankBy: 'strength', allWaiting: false, folk: null, shown: 40, almanacTab: 'guide',
-  tech: null, clan: null, foe: 'challenge', site: null, party: [], slot: null, sure: null, saveText: null, news: [], goalOpen: true, speed: 1, canSave: true, canUnfit: hasBefore(),
+  tech: null, clan: null, whole: false, foe: 'challenge', site: null, party: [], slot: null, sure: null, saveText: null, news: [], goalOpen: true, speed: 1, canSave: true, canUnfit: hasBefore(),
 });
 
 export interface Page {

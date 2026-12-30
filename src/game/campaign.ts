@@ -1,5 +1,5 @@
 /** Provinces, diplomacy, raids, and turning a quarrel into a BattleSetup. */
-import { joinNamed } from './arrivals';
+import { joinLeader } from './arrivals';
 import { BEASTS, BUILDINGS, CLANS, GEAR, ISLE_IDS, MELAYU_IDS, MELAYU_UNITS, MELAYU_WEATHER, NEIGHBOURS, RANKS, ROYAL_CITY, SEASON_WEATHER, WEATHER_IDS } from './data';
 import { challengeLevel, challengeReward, CHALLENGES } from './challenges';
 import { pick, pickWeighted, rand, randInt } from './rng';
@@ -92,7 +92,7 @@ function challengeWave(state: GameState, id: ChallengeId): HeroSpec[] {
   return def.army.map((cls, i) => captain(Math.max(1, level - (i ? 1 : 0)), cls, i ? (def.beast ? `Lead ${BEASTS[def.beast].name.toLowerCase()}` : 'Their captain') : def.boss, false, i ? 1 : 0, def.beast ?? null));
 }
 
-export const houseOf = (clan: string): string => (landOf(clan) === 'melayu' ? `the house of ${CLANS[clan].name}` : `the ${CLANS[clan].name} clan`);
+export const houseOf = (clan: string): string => (landOf(clan) === 'melayu' ? CLANS[clan].general : `the ${CLANS[clan].name} clan`);
 
 /** Everything about the other side of a quarrel, whoever they are. */
 export interface Foe {
@@ -232,7 +232,7 @@ export function settleBattle(state: GameState, cause: BattleCause, battle: Battl
       const betrayed = abroad && isAlly(state, cause.clan);
       for (const n of abroad ? MELAYU_IDS : NEIGHBOURS[cause.clan]) if (n !== 'home' && !s.provinces[n].owned) s.provinces[n].relation = Math.max(-100, s.provinces[n].relation - (betrayed ? 60 : 8));
       if (betrayed) spoils.lines.push('They called you a friend. The other houses have heard.');
-      if (s.lesson === null) spoils.lines.push(joinNamed(s, def.province, level * 0.6, 0.6));
+      if (s.lesson === null) spoils.lines.push(joinLeader(s, cause.clan, level * 0.6));
       s.log.unshift({ day: s.day, text: `${def.province} taken from ${houseOf(cause.clan)}.`, tone: 'good' });
     } else {
       p.relation = Math.max(-100, p.relation - 20);
@@ -312,7 +312,7 @@ export const giftWait = (clan: string): number => (landOf(clan) === 'melayu' ? 6
 export function envoyProblem(state: GameState, clan: string): string | null {
   if (landOf(clan) === 'melayu') {
     if (rankOf(state.renown) < ENVOY_RANK) return `They receive envoys from a ${RANKS[ENVOY_RANK].name.toLowerCase()} or better.`;
-    if (clan === ROYAL_CITY && defenders(state).length) return 'The Raja only receives friends of the other four houses.';
+    if (clan === ROYAL_CITY && defenders(state).length) return 'Melaka only receives friends of the other four houses.';
   }
   if (state.lesson === null && state.provinces[clan].gifted > state.day - giftWait(clan)) return `Your last gift is still being unwrapped. Wait ${giftWait(clan)} days between gifts.`;
   return null;
@@ -386,7 +386,7 @@ export function askPledge(state: GameState, clan: string): Result {
   const s = draftOf(state);
   s.provinces[clan].owned = true;
   s.renown += 10 + threat(state, clan) * 3;
-  const text = `${CLANS[clan].name} pledges ${CLANS[clan].province} to you.${s.lesson === null ? ` ${joinNamed(s, CLANS[clan].province, threat(state, clan) * 0.6, 0.4)}` : ''}`;
+  const text = `${CLANS[clan].name} pledges ${CLANS[clan].province} to you.${s.lesson === null ? ` ${joinLeader(s, clan, threat(state, clan) * 0.6)}` : ''}`;
   s.log.unshift({ day: s.day, text, tone: 'good' });
   return { ok: true, state: s, text };
 }

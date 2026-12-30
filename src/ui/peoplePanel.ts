@@ -1,5 +1,5 @@
 import { crowd, farewellProblem, gearLock, settlerCost, settlerProblem, trainCaptain, trainCaptains } from '../game/commands';
-import { nameRoom, retireProblem, stepsAside, worth } from '../game/arrivals';
+import { isLeader, nameRoom, retireProblem, stepsAside, worth } from '../game/arrivals';
 import { called, CALLING_IDS, CALLINGS, COMMON_LEVEL, named } from '../game/callings';
 import { armyPower, maxSquads, musterable } from '../game/campaign';
 import { BUILDINGS, GEAR, GEAR_IDS, GOOD_IDS, RANKS, SKILLS, TRAITS, UNITS } from '../game/data';
@@ -89,7 +89,7 @@ function waitingList({ s, v, ...rest }: Page): string {
   if (!s.waiting.length) return '';
   const p = { s, v, ...rest };
   const aside = named(s).length >= nameRoom(s) ? stepsAside(s) : null;
-  const queue = [...s.waiting].sort((a, b) => worth(b) - worth(a));
+  const queue = [...s.waiting].sort((a, b) => Number(isLeader(b)) - Number(isLeader(a)) || worth(b) - worth(a));
   return `<h3>Waiting at the gate: ${queue.length}</h3>
     <p class="hint">${aside === null ? 'There is room, so let them in.' : aside ? `Every name is taken. ${esc(aside.name)}, level ${aside.level}, would give theirs up and stay as one of the common folk.` : 'Only heroes and captains have names here. Take somebody off their squad to make room.'} Newcomers wait as long as it takes.</p>
     <div class="cards">${each(queue.slice(0, v.allWaiting ? queue.length : 4), (o) => button('letIn', `<span class="pic">${face(p, o, 1.5)}</span><span class="txt"><b>${v.sure === `letIn${o.id}` && aside ? `Tap again: ${esc(aside.name)} gives up their name` : esc(o.name)}</b><small>Level ${o.level}, from ${esc(o.from ?? 'far away')}. ${(Object.keys(STAT_NAMES) as StatId[]).map((k) => `${STAT_NAMES[k]} ${o.stats[k]}`).join(', ')}.</small></span>`, { a: o.id, cls: 'card', off: aside === undefined ? 'Take somebody off their squad first.' : null }))}</div>

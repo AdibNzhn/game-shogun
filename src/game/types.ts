@@ -224,6 +224,9 @@ export interface WeatherDef {
   effects: FieldEffect[];
 }
 
+/** What a newcomer with a name is good at. */
+export type Bent = 'fighter' | 'runner' | 'scholar' | 'maker' | 'farmhand';
+
 export interface ClanDef {
   name: string;
   province: string;
@@ -562,6 +565,8 @@ export interface GameState {
   asIs: boolean;
   /** People with names who came when every name was taken. They wait as long as it takes. */
   waiting: Villager[];
+  /** 1 once the leaders of provinces already won have been asked to come. */
+  atlas: number;
   /** The highest rank whose fame has already brought somebody. */
   famed: number;
 }
