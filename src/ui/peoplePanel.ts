@@ -1,9 +1,9 @@
-import { gearLock, settlerCost, trainCaptain, trainCaptains } from '../game/commands';
+import { crowd, farewellProblem, gearLock, settlerCost, settlerProblem, trainCaptain, trainCaptains } from '../game/commands';
 import { armyPower, maxSquads, musterable } from '../game/campaign';
-import { BUILDINGS, GEAR, GEAR_IDS, GOOD_IDS, SKILLS, TRAITS, UNITS } from '../game/data';
+import { BUILDINGS, GEAR, GEAR_IDS, GOOD_IDS, RANKS, SKILLS, TRAITS, UNITS } from '../game/data';
 import { giftText, giftTier, HEROES, TIER_LEVELS } from '../game/heroes';
 import { beatenBy } from '../game/scouting';
-import { bedCount } from '../game/rules';
+import { bedCount, rankOf, roomFor } from '../game/rules';
 import { openPosts, portersWanted, spareHands } from '../game/steward';
 import { honours, ranking, RANKING_IDS, RANKINGS } from '../game/rankings';
 import type { GameState, GearDef, GearSlot, StatId, Villager } from '../game/types';
@@ -58,10 +58,14 @@ export function peoplePanel(p: Page): string {
   const captains = s.villagers.filter((o) => o.squad).length;
   const list = v.peopleTab === 'free' ? s.villagers.filter((o) => o.workId === null) : v.peopleTab === 'captains' ? s.villagers.filter((o) => o.squad) : s.villagers;
   const beds = bedCount(s);
+  const full = settlerProblem(s);
+  const leaving = s.lesson === null ? crowd(s).length : 0;
   const about = v.peopleTab === 'ranking' ? '' : `
-    <p>${many(s.villagers.length, 'villager')} in ${many(beds, 'bed')}. ${captains} of ${maxSquads(s)} squads mustered, strength ${armyPower(musterable(s))}.</p>
-    ${button('settle', `${icon('people')}Welcome a settler<span class="costs">${price(s, { coins: settlerCost(s), goods: {} })}</span>`, { cls: 'btn main', off: s.villagers.length >= beds ? 'Every bed is taken. Build a farmhouse.' : null })}
-    ${when(s.villagers.length >= beds, () => '<p class="hint">Every bed is taken. Build a farmhouse to make room.</p>')}`;
+    <p>${many(s.villagers.length, 'villager')} in ${many(beds, 'bed')}. A ${RANKS[rankOf(s.renown)].name.toLowerCase()} has room for ${roomFor(s)}. ${captains} of ${maxSquads(s)} squads mustered, strength ${armyPower(musterable(s))}.</p>
+    ${button('settle', `${icon('people')}Welcome a settler<span class="costs">${price(s, { coins: settlerCost(s), goods: {} })}</span>`, { cls: 'btn main', off: full })}
+    ${when(full, () => `<p class="hint">${full}</p>`)}
+    ${when(leaving, () => button('thinOut', p.v.sure === 'thinOut' ? `Tap again: ${many(leaving, 'person', 'people')} will leave for good` : `Let ${many(leaving, 'person', 'people')} move on`))}
+    ${when(leaving, () => `<p class="hint">The village has more people than it needs. Those with no post and the least experience go first. Captains and heroes stay.</p>`)}`;
   const spare = spareHands(s), posts = openPosts(s);
   const idle = v.peopleTab !== 'all' && v.peopleTab !== 'free' ? '' : `${spare && posts ? button('employ', `${icon('hammer')}Give ${many(spare, 'spare villager')} work`) : ''}
     <p class="hint">${many(s.villagers.filter((o) => o.workId === null).length, 'porter')}: people without a post, who carry goods between buildings. About ${portersWanted(s)} are enough here.${spare && !posts ? ' <b>There are more than you need, but every post is taken. Build more farms, workshops or shops.</b>' : ''}</p>`;
@@ -170,5 +174,6 @@ export function villagerPanel(p: Page): string {
     ${button('squad', o.squad ? 'Leads a squad' : 'Lead a squad', { a: o.id, cls: 'btn toggle', on: o.squad })}
 
     <h3>Gifts <small>three of anything; ${many(o.gifts, 'gift')} so far</small></h3>
-    <div class="chips">${each(gifts, (g) => button('gift', `${good(g)}<small>${giftLine(g)}</small>`, { a: o.id, b: g, cls: 'chip', label: `Give three ${g}` }))}</div>`;
+    <div class="chips">${each(gifts, (g) => button('gift', `${good(g)}<small>${giftLine(g)}</small>`, { a: o.id, b: g, cls: 'chip', label: `Give three ${g}` }))}</div>
+    ${when(!o.hero, () => `<h3>Moving on</h3><p class="hint">Say goodbye to make room for somebody else. Their gear goes back to the store.</p>${button('farewell', p.v.sure === `farewell${o.id}` ? `Tap again: ${esc(o.name)} will leave for good` : 'Say goodbye', { a: o.id, off: farewellProblem(s, o.id) })}`)}`;
 }

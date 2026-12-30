@@ -10,7 +10,7 @@ import {
 import { joinHero, welcomeVisitor } from '../game/challenges';
 import { askPledge, askTruce, battleFor, demandTribute, forecast, isAlly, landOf, musterable, payRaiders, sendGift, settleBattle } from '../game/campaign';
 import {
-  assign, assignBest, build, buildPrice, buyOffer, buyPlot, clearArea, clearing, clearTile, demolish, equip, fillRequest, giveGift, holdFestival, layRoad, makeGear, moveBuilding, movePrice, moveProblem,
+  assign, assignBest, build, buildPrice, buyOffer, buyPlot, clearArea, clearing, clearTile, crowd, demolish, equip, farewell, fillRequest, giveGift, holdFestival, layRoad, makeGear, moveBuilding, movePrice, moveProblem,
   plotCost, plotProblem, roadPrice, roadProblem, sendExpedition, setCrop, setRecipe, setSquad, shortfall, siteProblem, study, studyProblem, trainCaptain, trainCaptains, upgrade, welcomeSettler,
 } from '../game/commands';
 import { BUILDINGS, CLAN_COLOURS, MELAYU_IDS, TECH_IDS } from '../game/data';
@@ -440,6 +440,8 @@ export class App {
       case 'upgrade': this.run(upgrade(s, id), 'level'); break;
       case 'demolish': if (this.sure(`demolish${id}`) && this.run(demolish(s, id), 'gate')) this.act('close', '', ''); break;
 
+      case 'farewell': if (this.sure(`farewell${id}`) && this.run(farewell(s, [id]), 'gate')) { if (view.trail.length) this.back(); else this.open('people'); } break;
+      case 'thinOut': if (this.sure('thinOut')) this.run(farewell(s, crowd(s)), 'gate'); break;
       case 'settle': this.run(welcomeSettler(s), 'bell'); break;
       case 'makeGear': this.run(makeGear(s, a), 'clash'); break;
       case 'slot': view.slot = view.slot === a ? null : (a as GearSlot); break;

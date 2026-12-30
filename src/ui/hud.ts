@@ -5,7 +5,7 @@ import { CHALLENGES } from '../game/challenges';
 import { LESSON, lessonStep } from '../game/lesson';
 import { progressOf } from '../game/dailyLife';
 import { spareHands } from '../game/steward';
-import { bedCount, dayOfSeason, mealsInStock, rankOf, seasonOf, yearOf } from '../game/rules';
+import { bedCount, dayOfSeason, mealsInStock, rankOf, roomFor, seasonOf, yearOf } from '../game/rules';
 import type { GameState } from '../game/types';
 import { crest, visitorCard } from './clansPanel';
 import { weatherIcon } from './scoutUi';
@@ -24,7 +24,7 @@ export function topBar(s: GameState, v: View): string {
     <ul class="noren">
       ${chip('coins', num(s.coins), 'Coins')}
       ${chip('food', num(mealsInStock(s)), 'Meals in the store', s.hungry || mealsInStock(s) < s.villagers.length)}
-      ${chip('people', `${s.villagers.length}/${bedCount(s)}`, 'Villagers and beds')}
+      ${chip('people', `${s.villagers.length}/${Math.min(bedCount(s), roomFor(s))}`, 'Villagers, and how many there is room for')}
       ${chip('insight', num(s.insight), 'Insight')}
       ${chip('renown', num(s.renown), 'Renown')}
     </ul>

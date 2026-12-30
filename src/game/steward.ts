@@ -7,7 +7,7 @@ import * as command from './commands';
 import type { Price } from './commands';
 import { maxSquads, payRaiders } from './campaign';
 import { BUILDINGS, COMBOS, EXPEDITION_IDS, EXPEDITIONS, GEAR, GEAR_IDS, GOODS, MAX_LEVEL, TECH_IDS, TECHS } from './data';
-import { bedCount, mealsInStock, rankOf } from './rules';
+import { bedCount, mealsInStock, rankOf, roomFor } from './rules';
 import type { AutoJob, Building, BuildingId, CropId, GameState, GearSlot, Result, Villager } from './types';
 import { appetite, heroSpecOf, squadPower, workPower } from './villagers';
 import { gapBetween, Ground, HIGHWAY_Y, inWorld, layoutOf, Overlay, plotOf, sizeOf, tileAt, WORLD } from './world';
@@ -84,7 +84,7 @@ const JOBS: Record<AutoJob, (d: Desk) => void> = {
     });
   },
   settle(d) {
-    if (d.s.villagers.length >= bedCount(d.s) || daysOfFood(d.s) < 1.6 || d.purse < command.settlerCost(d.s) * 1.3) return;
+    if (command.settlerProblem(d.s) || daysOfFood(d.s) < 1.6 || d.purse < command.settlerCost(d.s) * 1.3) return;
     const r = command.welcomeSettler(d.s);
     if (r.ok) d.do(r, r.text);
   },
@@ -99,7 +99,8 @@ const JOBS: Record<AutoJob, (d: Desk) => void> = {
   },
   build: raise,
   upgrade(d) {
-    const worth = d.s.buildings.filter((b) => b.level < MAX_LEVEL && (BUILDINGS[b.kind].workers > 0 || b.kind === 'house' || b.kind === 'storehouse'));
+    const cramped = bedCount(d.s) < roomFor(d.s);
+    const worth = d.s.buildings.filter((b) => b.level < MAX_LEVEL && (BUILDINGS[b.kind].workers > 0 || (b.kind === 'house' && cramped) || b.kind === 'storehouse'));
     worth.sort((a, b) => a.level - b.level || b.earned - a.earned || a.id - b.id);
     const b = worth.find((o) => {
       const price = command.upgradePrice(o);
@@ -161,14 +162,25 @@ function fillPosts(d: Desk): void {
   const crew = new Map<number, number>();
   for (const v of d.s.villagers) if (v.workId !== null) crew.set(v.workId, (crew.get(v.workId) ?? 0) + 1);
   const hungry = d.s.hungry || daysOfFood(d.s) < 2;
+  // One of each trade before a second of any: a small village cannot staff everything it has.
+  const running = new Map<BuildingId, number>();
+  for (const b of d.s.buildings) if (crew.has(b.id)) running.set(b.kind, (running.get(b.kind) ?? 0) + 1);
   const open = d.s.buildings.flatMap((b) => {
     const { workers } = BUILDINGS[b.kind];
     const have = crew.get(b.id) ?? 0;
     // The dojo is for captains, who are sent there separately.
     if (b.kind === 'dojo' || have >= workers) return [];
-    return [{ b, need: (PRIORITY[b.kind] ?? 5) + have * 10 - (hungry && b.crop ? 20 : 0) }];
+    return [{ b, need: (PRIORITY[b.kind] ?? 5) + have * 10 + (running.get(b.kind) ?? 0) * (b.kind === 'paddy' ? 1 : 4) - (hungry && b.crop ? 20 : 0) }];
   }).sort((x, y) => x.need - y.need || x.b.id - y.b.id);
   let free = d.s.villagers.filter((v) => v.workId === null && atHome(v));
+  // Goods pile up when too few carry them, so the least useful post gives somebody back.
+  if (free.length < Math.floor(portersWanted(d.s) * 0.75)) {
+    const least = d.s.buildings.filter((b) => crew.has(b.id) && b.kind !== 'dojo' && !(hungry && b.crop) && ((running.get(b.kind) ?? 0) > 1))
+      .sort((a, b) => (running.get(b.kind) ?? 0) - (running.get(a.kind) ?? 0) || a.level - b.level || b.id - a.id)[0];
+    const v = least && d.s.villagers.find((o) => o.workId === least.id && atHome(o));
+    if (v) d.do(command.assign(d.s, v.id, null), `${v.name} left the ${lower(BUILDINGS[least.kind].name)} to carry goods.`);
+    return;
+  }
   for (const { b } of open.slice(0, 4)) {
     if (free.length <= portersWanted(d.s)) return;
     const { stat, name } = BUILDINGS[b.kind];
@@ -230,13 +242,19 @@ function wanted(s: GameState): BuildingId[] {
   let posts = 0;
   for (const b of s.buildings) {
     have.set(b.kind, (have.get(b.kind) ?? 0) + 1);
-    if (BUILDINGS[b.kind].workers) posts++;
+    if (BUILDINGS[b.kind].workers && b.kind !== 'dojo') posts++;
   }
   const people = s.villagers.length;
   const spareBeds = bedCount(s) - people;
   if ((s.hungry || daysOfFood(s) < 2) && (have.get('paddy') ?? 0) < Math.ceil(people / 3)) return ['paddy'];
+  // Captains come first, however few hands there are: a mat for each of them, arms and horses.
+  const first: BuildingId[] = [];
+  const captains = s.villagers.filter((v) => v.squad).length;
+  if (captains > (have.get('dojo') ?? 0) * BUILDINGS.dojo.workers && command.lockedReason(s, 'dojo') === null) first.push('dojo');
+  if (captains >= 4) for (const kind of ['armory', 'stable'] as const) if (!have.get(kind) && command.lockedReason(s, kind) === null) first.push(kind);
   // Empty buildings help nobody: find people for them before adding more.
-  if (posts >= people * 0.8 + 1) return spareBeds > 1 ? [] : ['house'];
+  const bedsEnough = bedCount(s) >= roomFor(s) + (s.visitor ? 1 : 0);
+  if (posts >= (people - captains) * 0.8 + 1) return spareBeds > 1 || bedsEnough ? first : [...first, 'house'];
   const out: BuildingId[] = [];
   let looked = 0;
   const enoughDojos = (have.get('dojo') ?? 0) * BUILDINGS.dojo.workers >= maxSquads(s);
@@ -245,9 +263,9 @@ function wanted(s: GameState): BuildingId[] {
     const left = have.get(kind) ?? 0;
     if (left > 0) have.set(kind, left - 1);
     // Leave homes for later while there are beds standing empty.
-    else if (!out.includes(kind) && command.lockedReason(s, kind) === null && !(kind === 'house' && spareBeds > 3) && !(kind === 'dojo' && enoughDojos)) out.push(kind);
+    else if (!out.includes(kind) && !first.includes(kind) && command.lockedReason(s, kind) === null && !(kind === 'house' && (spareBeds > 3 || bedsEnough)) && !(kind === 'dojo' && enoughDojos)) out.push(kind);
   }
-  return out;
+  return [...first, ...out];
 }
 
 function raise(d: Desk): void {

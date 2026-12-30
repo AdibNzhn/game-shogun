@@ -270,6 +270,14 @@ export function deserialise(text: string): GameState {
     };
   });
   if (!state.villagers.length) throw new Error('This save has no villagers.');
+  // Buildings once had room for more workers. The longest serving keep their posts.
+  const crews = new Map<number, number>();
+  for (const v of state.villagers) {
+    if (v.workId === null) continue;
+    const n = (crews.get(v.workId) ?? 0) + 1;
+    crews.set(v.workId, n);
+    if (n > BUILDINGS[(state.buildings.find((b) => b.id === v.workId) as Building).kind].workers) v.workId = null;
+  }
   state.travellers = [];
   state.techs = state.techs.filter((t) => t in TECHS);
   state.gear = Object.fromEntries(Object.entries(state.gear).filter(([g, n]) => g in GEAR && num(n, 0) > 0));

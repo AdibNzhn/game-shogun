@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { trainCaptain, trainCaptains } from '../src/game/commands';
 import { BUILDINGS } from '../src/game/data';
+import { roomFor } from '../src/game/rules';
 import { deserialise, newGame, serialise } from '../src/game/state';
 import { AUTO_JOB_IDS, employ, openPosts, runSteward, spareHands } from '../src/game/steward';
 import type { AutoJob, GameState } from '../src/game/types';
@@ -80,7 +81,8 @@ describe('the steward', () => {
   });
   it.each([3, 11])('raises a fed, growing village from nothing (seed %i)', (seed) => {
     const { state, hungryDays, lowest } = played(seed, 60);
-    expect(state.villagers.length).toBeGreaterThan(30);
+    expect(state.villagers.length).toBeGreaterThanOrEqual(roomFor(state) - 1);
+    expect(roomFor(state)).toBeGreaterThan(20);
     expect(hungryDays).toBeLessThan(3);
     expect(lowest).toBeGreaterThanOrEqual(state.auto.reserve);
     expect(state.villagers.filter((v) => v.workId === null).length).toBeGreaterThan(state.villagers.length * 0.15);

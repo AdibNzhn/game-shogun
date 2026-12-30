@@ -24,7 +24,7 @@ export const workPower = (v: Villager, stat: StatId): number => (0.7 + v.stats[s
 export const farmPower = (v: Villager): number => workPower(v, 'might') * (1 + traitSum(v, 'farm'));
 export const insightPower = (v: Villager): number => workPower(v, 'wit') * (1 + traitSum(v, 'wit'));
 export const saleBonus = (v: Villager): number => traitSum(v, 'sale') + v.stats.wit * 0.008;
-export const carryLimit = (v: Villager): number => 6 + Math.floor(v.stats.might / 5) + traitSum(v, 'haul') + gearSum(v, 'haul');
+export const carryLimit = (v: Villager): number => 10 + Math.floor(v.stats.might / 4) + traitSum(v, 'haul') + gearSum(v, 'haul');
 /** Tiles a second on a road. */
 export const walkSpeed = (v: Villager): number => 2.1 * (1 + traitSum(v, 'walk') + v.stats.agility * 0.012 + Math.max(0, gearSum(v, 'speed')) * 0.8);
 export const tiring = (v: Villager): number => Math.max(0.4, 1 - traitSum(v, 'stamina'));

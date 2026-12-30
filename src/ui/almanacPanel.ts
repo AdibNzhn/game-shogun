@@ -1,5 +1,5 @@
 /** The encyclopedia and the settings page. */
-import { BUILDING_IDS, BUILDINGS, CLAN_COLOURS, CLANS, COMBOS, CROP_IDS, CROPS, FINAL_YEAR, FORMATION_IDS, FORMATIONS, GEAR, GEAR_IDS, GOOD_IDS, GOODS, MELAYU_IDS, MELAYU_UNITS, RECIPE_IDS, RECIPES, SKILLS, TERRAINS, TRAVELLER_KINDS, TRAVELLERS, UNIT_CLASSES, UNITS, WEATHER_IDS, WEATHERS } from '../game/data';
+import { BUILDING_IDS, BUILDINGS, CLAN_COLOURS, CLANS, COMBOS, CROP_IDS, CROPS, FINAL_YEAR, FORMATION_IDS, FORMATIONS, GEAR, GEAR_IDS, GOOD_IDS, GOODS, MELAYU_IDS, MELAYU_UNITS, RANKS, RECIPE_IDS, RECIPES, SKILLS, TERRAINS, TRAVELLER_KINDS, TRAVELLERS, UNIT_CLASSES, UNITS, WEATHER_IDS, WEATHERS } from '../game/data';
 import { effectText } from './scoutUi';
 import { CHALLENGE_IDS, CHALLENGES } from '../game/challenges';
 import { giftText, HERO_IDS, HEROES, TIER_LEVELS } from '../game/heroes';
@@ -24,6 +24,7 @@ const guide = (): string => `
   <h3>Roads</h3><p>Travellers keep to the road. A shop with no road to the highway sells nothing. Villagers can cross grass, only slower.</p>
   <h3>Changing the land</h3><p>In Build, Clear fells trees for timber and breaks rock for ore; drag to clear a whole area. Move picks up any building and sets it down elsewhere for free, with its level, workers and goods. Keep some woodland and rock: a new lumber camp or mine must stand near them.</p>
   <h3>People</h3><p>Work tires villagers and they walk home to sleep. Shorter walks, cherry trees near houses and full bellies keep them working. Gifts, work and battles raise their level.</p>
+  <h3>A small village</h3><p>Your standing decides how many people live here: ${RANKS.map((r) => `${r.people} in a ${r.name.toLowerCase()}`).join(', ')}. Heroes can join even when it is full. With few hands, improve buildings rather than putting up more, and keep about a quarter of your people free to carry.</p>
   <h3>Winter</h3><p>Rice, soybeans and tea barely grow in the snow. Lay in rice during autumn, or plant buckwheat.</p>
   <h3>War</h3><p>Any villager can lead a squad; the weapon decides which kind. Spears stop cavalry, cavalry catches archers and gunners, swords cut down spears. Gifts and truces keep neighbours from raiding.</p>
   <h3>Tanah Melayu</h3><p>The Clans panel has a second map: five houses across the sea, far stronger than anyone at home. You may attack any of them on any day, and losing costs little but tired captains. Or be their friend: they receive envoys from a market town, their gifts are dear, and at relation 60 each house sends you one of its finest people. The royal city grows stronger for every house you have neither beaten nor befriended.</p>

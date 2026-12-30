@@ -3,7 +3,7 @@ import {
   BRIDGE_COST, BUILDINGS, CLEAR_COST, CLEAR_WOOD, CROPS, EXPEDITIONS, GEAR, GOODS, MAX_LEVEL, PLOT_COSTS, RANKS, ROAD_COST, ROCK_COST, ROCK_ORE, TECHS,
 } from './data';
 import { canForge, maxSquads } from './campaign';
-import { bedCount, rankOf, recipesAt } from './rules';
+import { bedCount, rankOf, recipesAt, roomFor } from './rules';
 import { draftOf, newBuilding, newVillager } from './state';
 import type {
   Building, BuildingId, CropId, ExpeditionId, GameState, GearSlot, GoodId, GoodsMap, RecipeId, Result, TechId, Villager,
@@ -281,7 +281,8 @@ export const upgradePrice = (b: Building): Price => {
   const goods: GoodsMap = { planks: 4 * b.level };
   if (b.level >= 2) goods.iron = 2 * b.level;
   if (b.level >= 3) goods.tools = b.level;
-  return { coins: Math.round((base.coins || 300) * (0.6 + b.level * 0.55)), goods };
+  // The first step is cheap. After that a fine building is what a rich village saves for.
+  return { coins: Math.round((base.coins || 300) * (0.6 + b.level * 0.55) * 2 ** (b.level - 1)), goods };
 };
 
 export function upgrade(state: GameState, id: number): Result {
@@ -352,8 +353,61 @@ export function buyPlot(state: GameState, plot: number): Result {
 
 export const settlerCost = (state: GameState): number => Math.round(40 + state.villagers.length * 9);
 
+/** Why no settler can come, or null. */
+export function settlerProblem(state: GameState): string | null {
+  const people = state.villagers.length;
+  if (people >= roomFor(state)) {
+    const next = RANKS[rankOf(state.renown) + 1];
+    return next ? `A ${RANKS[rankOf(state.renown)].name.toLowerCase()} has room for ${roomFor(state)} people. A ${next.name.toLowerCase()} has room for ${next.people}.` : `The village is full at ${roomFor(state)} people. Heroes can still join.`;
+  }
+  return people >= bedCount(state) ? 'Every bed is taken. Build a farmhouse.' : null;
+}
+
+/** The fewest a village keeps. */
+const FEWEST = 5;
+
+export function farewellProblem(state: GameState, villagerId: number): string | null {
+  const v = state.villagers.find((o) => o.id === villagerId);
+  if (!v) return 'That villager is gone.';
+  if (v.hero) return 'Heroes stay.';
+  if (v.task.kind === 'away') return 'They are away on a journey.';
+  if (state.lesson !== null) return 'Not during the lessons.';
+  return state.villagers.length <= FEWEST ? 'The village needs everyone it has.' : null;
+}
+
+/** Let somebody move on. What they wore goes back to the store, and what they carried too. */
+export function farewell(state: GameState, villagerIds: number[]): Result {
+  const s = draftOf(state);
+  const gone: Villager[] = [];
+  for (const id of villagerIds) {
+    const why = farewellProblem(s, id);
+    if (why) {
+      if (villagerIds.length === 1) return no(why);
+      continue;
+    }
+    const v = s.villagers.find((o) => o.id === id) as Villager;
+    for (const g of Object.values(v.gear)) if (g) s.gear[g] = (s.gear[g] ?? 0) + 1;
+    if (v.task.kind === 'deliver') s.stock[v.task.good] += v.task.qty;
+    s.villagers = s.villagers.filter((o) => o.id !== id);
+    gone.push(v);
+  }
+  if (!gone.length) return no('Nobody can leave just now.');
+  rehouse(s);
+  const text = gone.length === 1 ? `${gone[0].name} waves goodbye and takes the road.` : `${gone.length} people wave goodbye and take the road.`;
+  s.log.unshift({ day: s.day, text, tone: 'plain' });
+  return { ok: true, state: s, text };
+}
+
+/** Who would leave a crowded village first: people with no post, no squad and little experience. */
+export const crowd = (state: GameState): number[] =>
+  state.villagers.filter((v) => !v.hero && !v.squad && v.task.kind !== 'away')
+    .sort((a, b) => Number(a.workId !== null) - Number(b.workId !== null) || a.level - b.level)
+    .slice(0, Math.max(0, state.villagers.length - roomFor(state)))
+    .map((v) => v.id);
+
 export function welcomeSettler(state: GameState): Result {
-  if (state.villagers.length >= bedCount(state)) return no('Every bed is taken. Build a farmhouse.');
+  const why = settlerProblem(state);
+  if (why) return no(why);
   const coins = settlerCost(state);
   if (state.coins < coins) return no(`Moving a family in costs ${coins} coins.`);
   const s = draftOf(state);

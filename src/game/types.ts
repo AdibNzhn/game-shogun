@@ -268,6 +268,8 @@ export interface RankDef {
   renown: number;
   squads: number;
   plots: number;
+  /** The most villagers that settle in a place of this standing. */
+  people: number;
 }
 
 export type GoalCheck =

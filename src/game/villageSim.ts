@@ -4,7 +4,7 @@
  * `advanceVillage` takes one draft, runs fixed 0.1 s steps on it and returns it, so
  * the caller's old state is never touched. All lookups go through the Layout cache.
  */
-import { BUILDINGS, CROPS, DAY_SECONDS, DAYS_PER_SEASON, GOODS, OFF_SEASON_GROWTH, RANKS, RECIPES, TRAVELLERS, TRAVELLER_KINDS } from './data';
+import { HANDS, BUILDINGS, CROPS, DAY_SECONDS, DAYS_PER_SEASON, GOODS, OFF_SEASON_GROWTH, RANKS, RECIPES, TRAVELLERS, TRAVELLER_KINDS } from './data';
 import { checkGoal, startDay } from './dailyLife';
 import { findPath } from './pathfinding';
 import { hash2, pickWeighted, rand, randInt } from './rng';
@@ -23,7 +23,7 @@ const HOURS_PER_SECOND = 24 / DAY_SECONDS;
 const MAX_TRAVELLERS = 140;
 
 /** Kept back in the store for building work before anyone may sell or use it. */
-const KEEP: GoodsMap = { wood: 30, planks: 16, iron: 6, tools: 3 };
+const KEEP: GoodsMap = { wood: 40, planks: 40, iron: 20, tools: 10, blades: 6, plates: 10 };
 
 /** Days of food the store holds back from shops and workshops. */
 const RESERVE_DAYS = 4;
@@ -336,8 +336,9 @@ function handOutErrands(sim: Sim): void {
       else makers.set(g, [{ b, left }]);
     }
   }
-  const spare = (g: GoodId): number => {
-    const free = Math.floor(s.stock[g]) - (leaving.get(shelfKey(pooled, g)) ?? 0) - (KEEP[g] ?? 0);
+  // Shops may not sell what the store keeps for building. Workshops may dip into it, or tools would never get made.
+  const spare = (g: GoodId, shop: boolean): number => {
+    const free = Math.floor(s.stock[g]) - (leaving.get(shelfKey(pooled, g)) ?? 0) - Math.round((KEEP[g] ?? 0) * (shop ? 1 : 0.4));
     if (GOODS[g].food > 0) return larderLow ? 0 : Math.min(free, Math.floor((mealsInStock(s) - mouths * RESERVE_DAYS) / GOODS[g].food));
     return free;
   };
@@ -389,7 +390,7 @@ function handOutErrands(sim: Sim): void {
     }
     let supply = row ? row.left : 0;
     if (!toStore) {
-      const free = spare(want.good);
+      const free = spare(want.good, !!BUILDINGS[want.to.kind].sells);
       if (free > 0) {
         const store = nearestStorage(doorX(want.to.id), doorY(want.to.id));
         const d = between(doorX(want.to.id), doorY(want.to.id), store.id) - Math.min(free, 8);
@@ -431,8 +432,10 @@ function chooseRecipe(sim: Sim, b: Building): RecipeId | null {
     let ready = true;
     for (const g in r.inputs) if (amount(b.input, g as GoodId) < (r.inputs[g as GoodId] as number)) ready = false;
     if (!ready) continue;
-    // Left to itself a workshop makes whatever the village holds least of, by value.
-    const held = (sim.s.stock[r.output] + amount(b.output, r.output) + amount(b.input, r.output)) / r.qty;
+    // Left to itself a workshop first fills the store's own needs, then makes whatever the village holds least of.
+    const stored = sim.s.stock[r.output] + amount(b.output, r.output);
+    const need = KEEP[r.output] ?? 0;
+    const held = stored < need ? stored / need - 1 : (stored + amount(b.input, r.output)) / r.qty;
     if (held < least) {
       least = held;
       best = id;
@@ -449,7 +452,7 @@ function runBuilding(sim: Sim, b: Building, dt: number): void {
   const crew = sim.staff.get(b.id);
   const link = sim.l.links.get(b.id);
   if (!link) return;
-  const pace = (s.hungry ? 0.7 : 1) * (1 + sim.mods.work) * levelBoost(b);
+  const pace = HANDS * (s.hungry ? 0.7 : 1) * (1 + sim.mods.work) * levelBoost(b);
 
   if (b.crop) return growCrop(sim, b, crew, link, pace, dt);
   if (!crew) return;
@@ -478,7 +481,7 @@ function runBuilding(sim: Sim, b: Building, dt: number): void {
       deliverMade(sim, b, r.output, r.qty);
     }
   }
-  if (def.insight) for (const v of crew) s.insight += (dt * def.insight * insightPower(v) * levelBoost(b) * (1 + link.bonus.insight + Math.min(0.3, link.charm * 0.02))) / 9;
+  if (def.insight) for (const v of crew) s.insight += (dt * def.insight * insightPower(v) * HANDS * levelBoost(b) * (1 + link.bonus.insight + Math.min(0.3, link.charm * 0.02))) / 9;
   const lesson = def.training ? 5 * def.training * levelBoost(b) * (1 + link.bonus.training) : 1;
   for (const v of crew) gainXp(sim, v, dt * 0.5 * lesson, def.training && rand(s) < 0.5 ? 'agility' : def.stat);
 }

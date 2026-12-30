@@ -32,6 +32,9 @@ export function bedCount(state: GameState): number {
   return beds;
 }
 
+/** The most people who will settle here. A hero may still join a full village. */
+export const roomFor = (state: GameState): number => RANKS[rankOf(state.renown)].people;
+
 export const mealsInStock = (state: GameState): number => GOOD_IDS.reduce((n, g) => n + GOODS[g].food * state.stock[g], 0);
 
 export const recipeOpen = (state: GameState, id: RecipeId): boolean => {

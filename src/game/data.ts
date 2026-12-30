@@ -52,10 +52,10 @@ export const RECIPES: Record<RecipeId, RecipeDef> = {
   polishRice: { name: 'Polish rice', at: 'mill', inputs: { rice: 3 }, output: 'polishedRice', qty: 2, seconds: 5 },
   millSoba: { name: 'Roll soba', at: 'mill', inputs: { buckwheat: 2 }, output: 'soba', qty: 2, seconds: 7 },
   sawPlanks: { name: 'Saw planks', at: 'sawmill', inputs: { wood: 2 }, output: 'planks', qty: 2, seconds: 6 },
-  smeltIron: { name: 'Smelt iron', at: 'smithy', inputs: { ore: 2, wood: 1 }, output: 'iron', qty: 2, seconds: 6 },
-  forgeTools: { name: 'Forge tools', at: 'smithy', inputs: { iron: 1, planks: 1 }, output: 'tools', qty: 1, seconds: 7 },
-  forgeBlades: { name: 'Fold blades', at: 'smithy', inputs: { iron: 2 }, output: 'blades', qty: 1, seconds: 9, tech: 'steelwork' },
-  forgePlates: { name: 'Lace plates', at: 'smithy', inputs: { iron: 2, planks: 1 }, output: 'plates', qty: 1, seconds: 11, tech: 'lamellar' },
+  smeltIron: { name: 'Smelt iron', at: 'smithy', inputs: { ore: 2, wood: 1 }, output: 'iron', qty: 2, seconds: 3 },
+  forgeTools: { name: 'Forge tools', at: 'smithy', inputs: { iron: 1, planks: 1 }, output: 'tools', qty: 1, seconds: 3.5 },
+  forgeBlades: { name: 'Fold blades', at: 'smithy', inputs: { iron: 2 }, output: 'blades', qty: 1, seconds: 4.5, tech: 'steelwork' },
+  forgePlates: { name: 'Lace plates', at: 'smithy', inputs: { iron: 2, planks: 1 }, output: 'plates', qty: 1, seconds: 5.5, tech: 'lamellar' },
   brewSake: { name: 'Brew sake', at: 'brewery', inputs: { polishedRice: 3 }, output: 'sake', qty: 2, seconds: 10 },
   agedMiso: { name: 'Age miso', at: 'brewery', inputs: { soy: 2 }, output: 'miso', qty: 2, seconds: 8 },
 };
@@ -74,21 +74,21 @@ const goods = (coins: number, wood = 0, planks = 0, iron = 0, tools = 0): Buildi
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   manor: { name: 'Manor', role: 'civic', note: 'The seat of your clan. Stores goods and houses the first families.', size: 2, cost: goods(0), workers: 0, stat: 'wit', max: 1, beds: 4, storage: 80, charm: { value: 2, radius: 3 } },
-  house: { name: 'Farmhouse', role: 'home', note: 'Beds for three. Tired villagers walk home to rest.', size: 2, cost: goods(90, 8), workers: 0, stat: 'might', beds: 3 },
+  house: { name: 'Farmhouse', role: 'home', note: 'Beds for two. Tired villagers walk home to rest.', size: 2, cost: goods(90, 8), workers: 0, stat: 'might', beds: 2 },
   paddy: { name: 'Rice paddy', role: 'raw', note: 'Rice, sown again after every harvest. Grows faster beside the river.', size: 2, cost: goods(50, 2), workers: 1, stat: 'might' },
   field: { name: 'Dry field', role: 'raw', note: 'Pick a crop: buckwheat, soybeans or tea.', size: 2, cost: goods(45, 2), workers: 1, stat: 'might' },
-  lumberCamp: { name: 'Lumber camp', role: 'raw', note: 'Must stand within three tiles of woodland.', size: 2, cost: goods(70, 0), workers: 2, stat: 'might', gathers: { good: 'wood', qty: 2, seconds: 5, near: 'forest' } },
-  mine: { name: 'Iron mine', role: 'raw', note: 'Must stand within two tiles of bare rock.', size: 2, cost: goods(160, 14), workers: 2, stat: 'might', gathers: { good: 'ore', qty: 2, seconds: 6, near: 'rock' } },
+  lumberCamp: { name: 'Lumber camp', role: 'raw', note: 'Must stand within three tiles of woodland.', size: 2, cost: goods(70, 0), workers: 1, stat: 'might', gathers: { good: 'wood', qty: 2, seconds: 2.5, near: 'forest' } },
+  mine: { name: 'Iron mine', role: 'raw', note: 'Must stand within two tiles of bare rock.', size: 2, cost: goods(160, 14), workers: 1, stat: 'might', gathers: { good: 'ore', qty: 2, seconds: 3, near: 'rock' } },
   mill: { name: 'Water mill', role: 'workshop', note: 'Polishes rice and rolls soba. Runs faster beside the river.', size: 2, cost: goods(140, 14), workers: 1, stat: 'craft' },
   sawmill: { name: 'Sawmill', role: 'workshop', note: 'Turns timber into planks.', size: 2, cost: goods(120, 12), workers: 1, stat: 'craft' },
-  smithy: { name: 'Smithy', role: 'workshop', note: 'Smelts ore, then forges tools, blades and plates.', size: 2, cost: goods(240, 12, 8), workers: 2, stat: 'craft', tech: 'joinery' },
+  smithy: { name: 'Smithy', role: 'workshop', note: 'Smelts ore, then forges tools, blades and plates.', size: 2, cost: goods(240, 12, 8), workers: 1, stat: 'craft', tech: 'joinery' },
   brewery: { name: 'Brewery', role: 'workshop', note: 'Brews sake and ages miso.', size: 2, cost: goods(260, 10, 10), workers: 1, stat: 'craft', tech: 'fermenting' },
   teaShop: { name: 'Tea shop', role: 'shop', note: 'Sells tea, soba and polished rice to people on the road.', size: 2, cost: goods(150, 12), workers: 1, stat: 'wit', sells: ['tea', 'soba', 'polishedRice'], traffic: 1 },
-  inn: { name: 'Inn', role: 'shop', note: 'Serves sake, miso and hot meals. Draws more travellers.', size: 2, cost: goods(320, 12, 14), workers: 2, stat: 'wit', tech: 'hospitality', sells: ['sake', 'miso', 'polishedRice', 'soba'], traffic: 3 },
+  inn: { name: 'Inn', role: 'shop', note: 'Serves sake, miso and hot meals. Draws more travellers.', size: 2, cost: goods(320, 12, 14), workers: 1, stat: 'wit', tech: 'hospitality', sells: ['sake', 'miso', 'polishedRice', 'soba'], traffic: 3 },
   armory: { name: 'Armoury', role: 'shop', note: 'Sells blades and plates, and lets you forge gear for villagers.', size: 2, cost: goods(280, 10, 12), workers: 1, stat: 'wit', tech: 'joinery', sells: ['blades', 'plates', 'tools'], traffic: 1 },
   market: { name: 'Market', role: 'shop', note: 'Sells spare raw goods and building stock out of the storehouse.', size: 2, cost: goods(130, 10), workers: 1, stat: 'wit', sells: ['rice', 'wood', 'planks', 'iron', 'tools', 'buckwheat', 'soy', 'tea'], traffic: 1 },
   storehouse: { name: 'Storehouse', role: 'civic', note: 'Raises how much of each good you can keep by 120.', size: 2, cost: goods(120, 12, 4), workers: 0, stat: 'might', storage: 120 },
-  studyHall: { name: 'Study hall', role: 'civic', note: 'Scholars gather insight for new techniques.', size: 2, cost: goods(160, 14), workers: 2, stat: 'wit', insight: 1 },
+  studyHall: { name: 'Study hall', role: 'civic', note: 'Scholars gather insight for new techniques.', size: 2, cost: goods(160, 14), workers: 1, stat: 'wit', insight: 2 },
   dojo: { name: 'Dojo', role: 'civic', note: 'Trains whoever works here. The quickest way to raise a captain.', size: 2, cost: goods(260, 10, 12), workers: 3, stat: 'might', tech: 'drill', training: 1 },
   stable: { name: 'Stable', role: 'civic', note: 'Needed to buy horses. Porters move faster with one in the village.', size: 2, cost: goods(300, 14, 12), workers: 1, stat: 'craft', tech: 'warHorses' },
   watchtower: { name: 'Watchtower', role: 'civic', note: 'Raiders ask for less and arrive with fewer troops.', size: 1, cost: goods(110, 10, 4), workers: 0, stat: 'agility', max: 6, charm: { value: -1, radius: 2 } },
@@ -98,6 +98,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   lantern: { name: 'Stone lantern', role: 'decor', note: 'Lights the road for shoppers after dark.', size: 1, cost: goods(36), workers: 0, stat: 'might', charm: { value: 1.5, radius: 2 } },
 };
 export const BUILDING_IDS = keys(BUILDINGS);
+/** A village is small, so every pair of hands does half as much again. */
+export const HANDS = 1.4;
 export const MAX_LEVEL = 5;
 export const ROAD_COST = 4;
 export const BRIDGE_COST = 30;
@@ -240,12 +242,12 @@ export const PATRONS = ['Abbess of the Reed Temple', 'Ferryman Goro', 'Widow at 
 // ---------------------------------------------------------------- progress
 
 export const RANKS: RankDef[] = [
-  { name: 'Hamlet', renown: 0, squads: 3, plots: 0 },
-  { name: 'Village', renown: 60, squads: 4, plots: 1 },
-  { name: 'Post town', renown: 220, squads: 5, plots: 3 },
-  { name: 'Market town', renown: 600, squads: 6, plots: 5 },
-  { name: 'Castle town', renown: 1400, squads: 7, plots: 7 },
-  { name: 'Great domain', renown: 3000, squads: 8, plots: 8 },
+  { name: 'Hamlet', renown: 0, squads: 3, plots: 0, people: 12 },
+  { name: 'Village', renown: 60, squads: 4, plots: 1, people: 18 },
+  { name: 'Post town', renown: 220, squads: 5, plots: 3, people: 25 },
+  { name: 'Market town', renown: 600, squads: 6, plots: 5, people: 32 },
+  { name: 'Castle town', renown: 1400, squads: 7, plots: 7, people: 40 },
+  { name: 'Great domain', renown: 3000, squads: 8, plots: 8, people: 50 },
 ];
 /** Coins for the first, second … extra plot. */
 export const PLOT_COSTS = [400, 900, 1600, 2600, 4000, 6000, 9000, 13000];
@@ -278,7 +280,7 @@ export const GOALS: GoalDef[] = [
   { title: 'Buy new land', hint: 'Tap a misty plot at the edge of the village.', check: { kind: 'plots', count: 1 }, coins: 300, renown: 30 },
   { title: 'Brew thirty sake', hint: 'Mill, brewery, inn: keep the three close together.', check: { kind: 'made', id: 'sake', count: 30 }, coins: 500, renown: 40 },
   { title: 'Hold six provinces', hint: 'Walled provinces need gates broken. Matchlocks and siege craft help.', check: { kind: 'provinces', count: 6 }, coins: 900, renown: 80 },
-  { title: 'A town of thirty', hint: 'More houses, more plots, more rice.', check: { kind: 'villagers', count: 30 }, coins: 1200, renown: 100 },
+  { title: 'A town of thirty', hint: 'A market town has room for them. Raise your standing, then build farmhouses.', check: { kind: 'villagers', count: 30 }, coins: 1200, renown: 100 },
   { title: 'Fold thirty blades', hint: 'Ronin pay well for them.', check: { kind: 'made', id: 'blades', count: 30 }, coins: 1500, renown: 120 },
   { title: 'Unite the islands', hint: 'The Obsidian Court falls last.', check: { kind: 'provinces', count: 29 }, coins: 5000, renown: 500 },
   { title: 'Win Tanah Melayu', hint: 'Five houses across the sea. Each can be beaten, or befriended.', check: { kind: 'melayu', count: 5 }, coins: 50000, renown: 5000 },
