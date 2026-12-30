@@ -332,7 +332,7 @@ export class App {
       if (line.length === 1) return this.tap(x, y, false);
       audio.unlock();
       this.run(clearArea(this.state, line, roads), 'build');
-    }
+    } else if (phase === 'end') return this.tap(x, y, false);
     this.paintTool();
   }
 
