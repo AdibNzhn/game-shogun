@@ -107,7 +107,7 @@ function barong(px: Pixels, x: number, y: number, dx: number, dy: number, length
 }
 
 /** A soldier of Sarawak or Sabah in the colours of a house. */
-export function drawBorneo(folk: Exclude<Folk, 'melayu'>, cls: Exclude<UnitClass, 'beast'>, colour: string, step: number, grand = false): Drawn {
+export function drawBorneo(folk: Exclude<Folk, 'melayu'>, cls: Exclude<UnitClass, 'beast'>, colour: string, step: number, grand = false, coat = '#a4683a'): Drawn {
   const px = new Pixels(64, 62);
   const house = hex(colour);
   const iban = folk === 'iban';
@@ -118,7 +118,7 @@ export function drawBorneo(folk: Exclude<Folk, 'melayu'>, cls: Exclude<UnitClass
   const top = cls === 'ninja' ? hex('#4a5a3a') : iban ? shade(house, 0.82) : BLACK;
   const legs = iban ? SKIN : shade(top, 0.85);
   if (mounted) {
-    horse(px, hex('#a4683a'), house, step);
+    horse(px, hex(coat), house, step);
     // Bells and tassels on the harness.
     for (const [x, y] of [[36, 34], [33, 38], [29, 41]]) { px.rect(x, y, 2, 2, GOLD); px.rect(x, y + 2, 2, 2, RED); }
   } else {

@@ -117,7 +117,7 @@ function payung(px: Pixels, x: number, y: number): void {
 }
 
 /** A soldier of Tanah Melayu in the colours of a house. */
-export function drawMelayu(cls: Exclude<UnitClass, 'beast'>, colour: string, step: number, grand = false): Drawn {
+export function drawMelayu(cls: Exclude<UnitClass, 'beast'>, colour: string, step: number, grand = false, coat = '#5d3b28'): Drawn {
   const px = new Pixels(64, 62);
   const house = hex(colour);
   // Pendekar wear black for silat, with the house in their sash and headcloth.
@@ -127,7 +127,7 @@ export function drawMelayu(cls: Exclude<UnitClass, 'beast'>, colour: string, ste
   const oy = mounted ? 2 : 16;
   const a = step ? 3 : 0;
   if (grand && !mounted) payung(px, ox + 24, 4);
-  if (mounted) horse(px, hex('#5d3b28'), house, step);
+  if (mounted) horse(px, hex(coat), house, step);
   else {
     // Loose trousers and bare feet.
     const seluar = shade(c, 0.62);
@@ -221,7 +221,7 @@ export function drawMelayu(cls: Exclude<UnitClass, 'beast'>, colour: string, ste
 }
 
 /** A war elephant: rider, howdah and a caparison in the colours of the house. */
-export function drawGajah(colour: string, step: number, grand = false): Drawn {
+export function drawGajah(colour: string, step: number, grand = false, rider?: (px: Pixels) => () => void): Drawn {
   const px = new Pixels(116, 104);
   const c = hex(colour);
   const hide = hex('#8d8a93');
@@ -268,17 +268,22 @@ export function drawGajah(colour: string, step: number, grand = false): Drawn {
   px.rect(30, 39, 32, 2, shade(BRASS, 0.8));
   if (grand) payung(px, 34, 0);
   // The rider, waist-deep in the howdah
-  cloth(px, 42, 18, 12, 12, c);
-  px.line(48, 18, 48, 27, GOLD);
-  dokoh(px, 47, 19);
-  head(px, 43, 5);
-  tanjak(px, 43, 5, shade(c, 0.95), grand);
-  px.line(26, 40, 88, 12, WOOD, 2);
-  px.line(82, 14, 91, 9, STEEL, 3);
-  px.rect(78, 17, 3, 6, hex('#cf3d2e'));
-  px.line(45, 21, 57, 25, shade(c, 0.85), 3);
-  px.rect(57, 24, 3, 3, SKIN);
+  let after: (() => void) | undefined;
+  if (rider) after = rider(px);
+  else {
+    cloth(px, 42, 18, 12, 12, c);
+    px.line(48, 18, 48, 27, GOLD);
+    dokoh(px, 47, 19);
+    head(px, 43, 5);
+    tanjak(px, 43, 5, shade(c, 0.95), grand);
+    px.line(26, 40, 88, 12, WOOD, 2);
+    px.line(82, 14, 91, 9, STEEL, 3);
+    px.rect(78, 17, 3, 6, hex('#cf3d2e'));
+    px.line(45, 21, 57, 25, shade(c, 0.85), 3);
+    px.rect(57, 24, 3, 3, SKIN);
+  }
   px.outline(INK, 0.8);
+  after?.();
   px.shadow(50, 99, 40, 4);
   return { px, ax: 52, ay: 100 };
 }

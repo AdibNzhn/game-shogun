@@ -27,6 +27,7 @@ npm test         # rules, saves, pathfinding, battles
 | `src/game/data.ts` (`MELAYU_UNITS`, `FOLK_UNITS`, `melayu(...)`), `src/render/proceduralMelayu.ts`, `src/render/proceduralBorneo.ts` | Tanah Melayu: eleven states on a second map, with the soldiers of the Malay states, Sarawak and Sabah |
 | `src/game/atlas.ts`, `tools/make-atlas.py`, `src/render/atlasData.ts` | The two campaign maps: real coasts and borders from Natural Earth (public domain), and which prefectures or states make up each province |
 | `src/game/data.ts` (`LEADERS`) | The people remembered in each province, who join whoever wins it. The village, the other heroes and the challengers are invented |
+| `src/render/gearArt.ts`, `proceduralPets.ts`, `proceduralCaptain.ts` | A picture for every weapon, armour and companion, used in the village, in battle and in the lists |
 | `src/render/proceduralMounts.ts` | Horses, the stag and the elephant as villagers ride them about the village |
 | `src/game/lesson.ts` | The opening lessons on three provinces, step by step |
 | `src/game/world.ts`, `pathfinding.ts` | Terrain, plots, cached layout, A* |

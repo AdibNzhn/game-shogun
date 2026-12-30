@@ -13,7 +13,7 @@ import { hash2 } from '../game/rng';
 import { darkness, seasonOf } from '../game/rules';
 import { siteProblem } from '../game/commands';
 import type { Building, BuildingId, Folk, GameState, GoodId, Layout, SeasonId, SimEvent, Traveller, Villager, WeatherId } from '../game/types';
-import { TRAVELLERS, GEAR } from '../game/data';
+import { GEAR, TRAVELLERS } from '../game/data';
 import { Ground, inWorld, isRock, isTree, layoutOf, Overlay, PLOT, plotOf, PLOTS_ACROSS, sizeOf, tileAt, tileX, tileY, WORLD } from '../game/world';
 import { iconImage } from './icons';
 import { grain, hex, mix, Pixels, shade, TILE_H, TILE_W } from './pixels';
@@ -21,7 +21,9 @@ import type { RGB } from './pixels';
 import { looksOf } from './proceduralFolk';
 import type { Hat } from './proceduralFolk';
 import type { Pose, WalkerLook } from './proceduralFolk';
-import type { Sprite, SpriteAtlas } from './spriteAtlas';
+import { FLIERS } from './proceduralPets';
+import { unitClassOf } from '../game/villagers';
+import type { Kit, Sprite, SpriteAtlas } from './spriteAtlas';
 
 const HALF_W = TILE_W / 2;
 const HALF_H = TILE_H / 2;
@@ -656,7 +658,11 @@ export class VillageRenderer {
       const sprite = mount ? this.atlas.rider(look, mount, moving && (beat + v.id) % 2 ? 1 : 0) : this.atlas.walker(look);
       const rise = saddleHeight(mount);
       const draw = (): void => {
-        if (v.gear.pet) put(this.atlas.pet(v.gear.pet, moving && beat % 2 ? 1 : 0), px - v.dir * (mount ? 28 : 15), py + (GEAR[v.gear.pet].attack ? -26 : 1), v.dir);
+        const { pet } = v.gear;
+        // Set down for the work, a mount waits close by.
+        if (seat.working && v.gear.mount) put(this.atlas.mount(v.gear.mount), px - (v.gear.mount === 'gajah' ? 40 : 30), py - 2, v.dir);
+        // Birds keep beating their wings; everyone else walks when their owner does.
+        if (pet) put(this.atlas.pet(pet, (FLIERS[pet] || moving) && (beat + v.id) % 2 ? 1 : 0), px - v.dir * (mount === 'gajah' ? 42 : mount ? 32 : 19), py + 1 - (FLIERS[pet] ?? 0), v.dir);
         put(sprite, px, py, v.dir);
         if (v.task.kind === 'deliver') ctx.drawImage(iconImage(v.task.good), px - 5, py - 41 - rise);
       };
@@ -876,17 +882,19 @@ const HEADWEAR: Record<Folk, Hat> = { melayu: 'tanjak', iban: 'hornbill', sabah:
 export function villagerLook(v: Villager, pose: Pose): WalkerLook {
   const own = looksOf(v.look);
   const l = v.calling ? { ...own, robe: CALLINGS[v.calling].robe, hat: CALLINGS[v.calling].hat } : own;
-  const armour = v.gear.armor ? GEAR[v.gear.armor].tint : undefined;
   const stealthy = v.gear.weapon !== null && GEAR[v.gear.weapon].unit === 'ninja';
   const home = v.hero ? HEROES[v.hero] : null;
   const folk = folkOf(v);
   const abroad = folk !== 'isles';
   return {
-    ...l, robe: abroad ? home?.robe ?? l.robe : armour ?? l.robe, hat: v.hero === 'siti' ? 'sanggul' : folk !== 'isles' ? HEADWEAR[folk] : stealthy ? 'hood' : l.hat, pose,
+    ...l, robe: abroad ? home?.robe ?? l.robe : l.robe, hat: v.hero === 'siti' ? 'sanggul' : folk !== 'isles' ? HEADWEAR[folk] : stealthy ? 'hood' : l.hat, pose,
     load: v.task.kind === 'deliver' ? LOAD[v.task.good] : null,
-    sword: v.gear.weapon !== null && GEAR[v.gear.weapon].unit === 'samurai',
+    weapon: v.gear.weapon, armour: v.gear.armor, helmet: !abroad,
   };
 }
+
+/** Somebody dressed for battle. */
+export const kitOf = (v: Villager): Kit => ({ look: { ...villagerLook(v, 'stand'), load: null }, unit: unitClassOf(v), mount: v.gear.mount, pet: v.gear.pet });
 
 const LOAD: Record<GoodId, string> = {
   rice: '#d9b23c', tea: '#5d9a45', soy: '#c9b277', buckwheat: '#a58a6a', wood: '#8d6238', ore: '#7f6a62', polishedRice: '#efe8d6', soba: '#b79a72',
@@ -896,5 +904,5 @@ const LOAD: Record<GoodId, string> = {
 function travellerLook(t: Traveller, pose: Pose): WalkerLook {
   const l = looksOf(t.look);
   const hat = t.kind === 'courtier' ? 'court' : t.kind === 'performer' ? 'bun' : t.kind === 'ronin' ? 'band' : 'straw';
-  return { ...l, robe: TRAVELLERS[t.kind].robe, hat, pose, load: null, sword: t.kind === 'ronin' };
+  return { ...l, robe: TRAVELLERS[t.kind].robe, hat, pose, load: null, weapon: t.kind === 'ronin' ? 'ironSword' : null, armour: null, helmet: false };
 }

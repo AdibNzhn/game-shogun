@@ -5,14 +5,15 @@
  * that runs from the back of the field to the front shows its face.
  */
 import { captainOf, DEPLOY_X, FIELD_D, FIELD_W, GATE_HALF, GATE_Y } from '../game/battleSim';
-import { BEASTS, farUnit, UNITS } from '../game/data';
+import { BEASTS, farUnit, GEAR, UNITS } from '../game/data';
 import { peopleOf, skillName } from '../game/fieldEffects';
 import { hash2, noise2 } from '../game/rng';
 import type { Battle, BattleEvent, BattleSquad, BattleUnit, Land, SeasonId } from '../game/types';
 import { grain, hex, mix, Pixels, shade } from './pixels';
 import type { RGB } from './pixels';
 import { paintIstana } from './proceduralMelayu';
-import type { Sprite, SpriteAtlas } from './spriteAtlas';
+import { FLIERS } from './proceduralPets';
+import type { Kit, Sprite, SpriteAtlas } from './spriteAtlas';
 
 const SHEAR = 0.4;
 const SPAN = FIELD_W + 150;
@@ -56,6 +57,7 @@ export class BattleRenderer {
   private backdropFor = '';
   private readonly walls = new Map<string, HTMLCanvasElement>();
   private readonly died = new Map<number, number>();
+  private kits: ReadonlyMap<number, Kit> = new Map();
   private sparks: Spark[] = [];
   private banners: Banner[] = [];
   private before = new Float32Array(0);
@@ -90,7 +92,9 @@ export class BattleRenderer {
   }
 
   /** Call when a new battle begins. */
-  reset(): void {
+  /** `kits` says what your captains carry, wear and ride. */
+  reset(kits: ReadonlyMap<number, Kit>): void {
+    this.kits = kits;
     this.before = new Float32Array(0);
     this.died.clear();
     this.sparks = [];
@@ -481,11 +485,17 @@ export class BattleRenderer {
     ctx.restore();
   }
 
+  private kitFor(u: BattleUnit, s: BattleSquad): Kit | undefined {
+    return u.hero && u.side === 0 && s.villagerId !== null ? this.kits.get(s.villagerId) : undefined;
+  }
+
   private spriteOf(b: Battle, u: BattleUnit, step: number): Sprite {
     const colour = b.setup.colours[u.side];
     if (u.beast) return this.atlas.beast(u.beast, step);
     const s = b.squads[u.squad];
-    return this.atlas.soldier(u.cls, colour, step, s.look.dress, u.hero && s.boss);
+    const kit = this.kitFor(u, s);
+    if (kit) return this.atlas.captain(kit, colour, step);
+    return this.atlas.soldier(u.cls, colour, step, s.look.dress, u.hero && s.boss, u.side === 0 ? s.look.mount : null);
   }
 
   private drawFallen(b: Battle, now: number): void {
@@ -560,6 +570,14 @@ export class BattleRenderer {
     const sprite = this.spriteOf(b, u, step);
     const size = sizeOf(u, s, sprite);
     if (u.state === 'rout') ctx.globalAlpha = 0.75;
+    const kit = this.kitFor(u, s);
+    // Beasts that fight are soldiers themselves. The rest keep close to their owner.
+    if (kit?.pet && !GEAR[kit.pet].beast) {
+      const high = FLIERS[kit.pet];
+      const turn = now / 700 + u.id;
+      const pet = this.atlas.pet(kit.pet, (high || walking) && Math.floor(now / 170) % 2 ? 1 : 0);
+      this.put(pet, x - u.face * (u.big ? 50 : u.cls === 'cavalry' ? 34 : 20) + (high ? Math.cos(turn) * 16 : 0), at.y - lift + 1 - (high ? high * 1.6 + (u.big ? 30 : 0) + Math.sin(turn) * 5 : 0), high && Math.sin(turn) > 0 ? -u.face : u.face);
+    }
     this.put(sprite, x, y, u.face, 0, size);
     if (u.sinceHurt < 0.1) {
       ctx.globalCompositeOperation = 'lighter';
@@ -570,7 +588,8 @@ export class BattleRenderer {
     ctx.globalAlpha = 1;
     if (u.hero) {
       const w = s.boss ? 46 : 26;
-      const top = Math.round(y - sprite.h * size - 6);
+      const tall = kit && !u.big ? (u.cls === 'cavalry' || kit.mount ? 72 : 48) : sprite.h * size;
+      const top = Math.round(y - tall - 6);
       ctx.fillStyle = '#1f1826';
       ctx.fillRect(Math.round(x - w / 2), top, w, 4);
       ctx.fillStyle = u.side === 0 ? '#7ed067' : '#e2583e';

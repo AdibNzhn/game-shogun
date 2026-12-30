@@ -10,11 +10,11 @@ import { openPosts, portersWanted, spareHands } from '../game/steward';
 import { honours, ranking, RANKING_IDS, RANKINGS } from '../game/rankings';
 import type { GameState, GearDef, GearSlot, StatId, Villager } from '../game/types';
 import { carryLimit, GEAR_SLOTS, heroSpecOf, squadPower, unitClassOf, xpToNext } from '../game/villagers';
-import { villagerLook } from '../render/villageRenderer';
+import { kitOf, villagerLook } from '../render/villageRenderer';
 import { giftLine, STAT_NAMES } from './buildingPanel';
 import { button, each, esc, good, icon, many, meter, num, price, tabs, when } from './html';
 import { kindName } from './scoutUi';
-import { picture } from './view';
+import { captainPicture, itemPicture, picture } from './view';
 import type { Page } from './view';
 
 const SLOT_NAMES: Record<GearSlot, string> = { weapon: 'Weapon', armor: 'Armour', mount: 'Mount', pet: 'Companion' };
@@ -23,7 +23,7 @@ const TABS = [['all', 'Named'], ['free', 'Workers'], ['captains', 'Captains'], [
 export const face = ({ art }: Page, v: Villager, scale = 1): string => {
   const look = villagerLook(v, 'stand');
   look.load = null;
-  return picture(art, `v:${look.robe}:${look.hat}:${look.hair}:${look.skin}:${look.sword}`, art.walker(look), scale);
+  return picture(art, `v:${Object.values(look).join(':')}`, art.walker(look), scale);
 };
 
 export function doing(s: GameState, v: Villager): string {
@@ -123,9 +123,9 @@ function rankingList(p: Page): string {
     ${when(rows.length > v.shown, () => button('more', `Show more (${rows.length - v.shown} left)`))}`;
 }
 
-function gearStore({ s }: Page): string {
+function gearStore({ s, art }: Page): string {
   const owned = GEAR_IDS.filter((id) => s.gear[id] > 0);
-  const row = (id: string, tail: string): string => `<li><span><b>${esc(GEAR[id].name)}</b><small>${esc(gearFacts(GEAR[id]))}</small></span>${tail}</li>`;
+  const row = (id: string, tail: string): string => `<li>${itemPicture(art, id)}<span class="txt"><b>${esc(GEAR[id].name)}</b><small>${esc(gearFacts(GEAR[id]))}</small></span>${tail}</li>`;
   return `
     <h3>In the store</h3>
     ${owned.length ? `<ul class="rows">${each(owned, (id) => row(id, `<b>${s.gear[id]}</b>`))}</ul>` : '<p class="hint">Nothing spare. Make something below, then open a villager to equip it.</p>'}
@@ -175,7 +175,7 @@ export function villagerPanel(p: Page): string {
   const best = honours(s, o);
   const training = trainCaptain(s, o.id);
   return `
-    <div class="lead"><span class="pic big">${o.squad ? picture(art, `f:${cls}:${s.clanColour}`, art.portrait(cls, s.clanColour), 2) : face(p, o, 2)}</span><div>
+    <div class="lead"><span class="pic big">${o.squad || o.gear.mount ? captainPicture(art, kitOf(o), s.clanColour, 116) : face(p, o, 2)}${when(o.gear.pet, () => itemPicture(art, o.gear.pet as string, 44))}</span><div>
       <p class="lv">Level ${o.level}</p>
       <p>${doing(s, o)}</p>
       <label>Experience ${Math.floor(o.xp)} of ${next}</label>${meter(o.xp / next, 'gold')}
@@ -191,12 +191,12 @@ export function villagerPanel(p: Page): string {
     ${when(!o.calling, () => button('train', `${icon('renown')}Train at the dojo`, { a: o.id, off: training.ok ? null : training.why }))}
 
     <h3>Gear</h3>
-    <div class="slots">${each(GEAR_SLOTS, (k) => button('slot', `<small>${SLOT_NAMES[k]}</small><b>${o.gear[k] ? esc(GEAR[o.gear[k] as string].name) : 'Empty'}</b>`, { a: k, cls: `slot${o.gear[k] ? '' : ' empty'}`, on: slot === k }))}</div>
+    <div class="slots">${each(GEAR_SLOTS, (k) => button('slot', `${o.gear[k] ? itemPicture(art, o.gear[k] as string) : ''}<span><small>${SLOT_NAMES[k]}</small><b>${o.gear[k] ? esc(GEAR[o.gear[k] as string].name) : 'Empty'}</b></span>`, { a: k, cls: `slot${o.gear[k] ? '' : ' empty'}`, on: slot === k }))}</div>
     ${when(slot, () => {
       const k = slot as GearSlot;
       const spare = GEAR_IDS.filter((id) => GEAR[id].slot === k && s.gear[id] > 0);
-      return `<ul class="rows">${when(o.gear[k], () => `<li><span><b>${esc(GEAR[o.gear[k] as string].name)}</b><small>${esc(gearFacts(GEAR[o.gear[k] as string]))}</small></span>${button('equip', 'Take off', { a: k, b: '', cls: 'btn small' })}</li>`)}
-        ${each(spare, (id) => `<li><span><b>${esc(GEAR[id].name)}</b><small>${esc(gearFacts(GEAR[id]))}</small></span>${button('equip', 'Equip', { a: k, b: id, cls: 'btn small' })}</li>`)}</ul>
+      return `<ul class="rows">${when(o.gear[k], () => `<li>${itemPicture(art, o.gear[k] as string)}<span class="txt"><b>${esc(GEAR[o.gear[k] as string].name)}</b><small>${esc(gearFacts(GEAR[o.gear[k] as string]))}</small></span>${button('equip', 'Take off', { a: k, b: '', cls: 'btn small' })}</li>`)}
+        ${each(spare, (id) => `<li>${itemPicture(art, id)}<span class="txt"><b>${esc(GEAR[id].name)}</b><small>${esc(gearFacts(GEAR[id]))}</small></span>${button('equip', 'Equip', { a: k, b: id, cls: 'btn small' })}</li>`)}</ul>
         ${when(!spare.length, () => `<p class="hint">${k === 'pet' ? 'Companions are found on expeditions or sold by caravans.' : 'None spare. Make some under People, Gear.'}</p>`)}`;
     })}
 

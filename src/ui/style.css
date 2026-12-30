@@ -157,7 +157,8 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: s
 .honours { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .honours .chip { padding: 4px 10px 4px 5px; gap: 7px; }
 .pic { width: 76px; flex: none; display: grid; place-items: center; }
-.pic.big { width: 100px; }
+.pic.big { width: 124px; }
+.pic.big .item { width: 48px; }
 .pic img { max-width: 100%; height: auto; }
 .costs { display: inline-flex; flex-wrap: wrap; gap: 3px 10px; align-items: center; }
 .costs.big { font-size: 20px; }
@@ -174,7 +175,11 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: s
 .hint, .none { color: var(--ink-soft); font-size: 15px; }
 .rows, .goods, .traits, .bars, .diary { list-style: none; margin: 4px 0; padding: 0; }
 .rows li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 2px solid var(--paper-dim); }
-.rows li > span:first-child { flex: 1; }
+.rows li > span:first-child, .rows li > .txt { flex: 1; }
+.rows li > .item:first-child { flex: none; }
+.item { width: 42px; height: 42px; flex: none; display: grid; place-items: center; }
+.item img { max-width: 100%; max-height: 100%; }
+.who .item { width: 50px; height: 50px; }
 .rows li > b { font-size: 17px; text-align: end; }
 .rows b + small { display: block; color: var(--ink-soft); line-height: 1.35; }
 .rows .done > span:first-child b::before { content: '✓ '; color: var(--leaf); }
@@ -187,7 +192,8 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: s
 .stats div { display: grid; grid-template-columns: 1fr auto; font-size: 14px; }
 .stats .meter { grid-column: 1 / -1; }
 .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.slot { min-height: 52px; padding: 5px 10px; background: #fbf7ea; box-shadow: inset 0 0 0 2px var(--line); display: grid; }
+.slot { min-height: 52px; padding: 5px 10px; background: #fbf7ea; box-shadow: inset 0 0 0 2px var(--line); display: flex; align-items: center; gap: 8px; }
+.slot > span:last-child { display: grid; }
 .slot[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--torii); }
 .slot small { color: var(--ink-soft); }
 .goods { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 4px 14px; }

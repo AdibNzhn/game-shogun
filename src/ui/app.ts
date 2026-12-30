@@ -20,14 +20,14 @@ import { COMPANIONS, giftText, HEROES } from '../game/heroes';
 import { advanceLesson, lessonOver, lessonStep, newLesson } from '../game/lesson';
 import { refit } from '../game/refit';
 import { seasonOf, united } from '../game/rules';
-import { deserialise, draftOf, dropLesson, keepBefore, loadBefore, loadLocal, newGame, newGamePlus, saveLocal, serialise } from '../game/state';
+import { deserialise, draftOf, dropLesson, dropSave, keepBefore, loadBefore, loadLocal, newGame, newGamePlus, saveLocal, serialise } from '../game/state';
 import { employ, runSteward } from '../game/steward';
 import type { AutoJob, BattleCause, BattleEvent, BuildingId, CropId, ExpeditionId, FormationId, GameState, HeroId, GearSlot, GoodId, RecipeId, Result, TechId } from '../game/types';
 import { advanceVillage, STEP } from '../game/villageSim';
 import { layoutOf, Overlay, plotOf, tileAt, tileX, tileY } from '../game/world';
 import { BattleRenderer } from '../render/battleRenderer';
 import type { SpriteAtlas } from '../render/spriteAtlas';
-import { VillageRenderer } from '../render/villageRenderer';
+import { kitOf, VillageRenderer } from '../render/villageRenderer';
 import type { VillageView } from '../render/villageRenderer';
 import { autoButton, autoPanel } from './autoPanel';
 import { almanacPanel, settingsPanel } from './almanacPanel';
@@ -526,7 +526,7 @@ export class App {
       case 'refit': if (this.sure('refit')) this.refit(); break;
       case 'asIs': this.state = this.before = { ...s, asIs: true }; this.toast('It stays as it is. You can change your mind in Setup.', 'good'); this.save(); break;
       case 'unfit': if (this.sure('unfit')) this.unfit(); break;
-      case 'newGame': if (this.sure('newGame')) { this.replace(newGame(freshSeed())); this.openStart('clan'); } break;
+      case 'newGame': if (this.sure('newGame')) this.startOver(); break;
       case 'lessons': this.save(); this.learn(); break;
       case 'skipLesson': if (this.sure('skipLesson')) this.leaveLesson(); break;
 
@@ -660,9 +660,10 @@ export class App {
   private beginBattle(cause: BattleCause): void {
     if (!musterable(this.state).length) { this.toast('Muster a squad first.', 'bad'); return; }
     const battle = deployBattle(battleFor(this.state, cause), this.state.settings.autoSkills);
-    this.fight = { battle, cause, speed: 1, paused: false, sure: false, spoils: null, pick: -1, to: null, foe: -1, wandering: false };
+    const kits = new Map(this.state.villagers.filter((v) => v.squad).map((v) => [v.id, kitOf(v)]));
+    this.fight = { battle, cause, kits, speed: 1, paused: false, sure: false, spoils: null, pick: -1, to: null, foe: -1, wandering: false };
     this.owedBattle = 0;
-    this.field.reset();
+    this.field.reset(kits);
     this.at('war').hidden = false;
     audio.setMood('battle');
   }
@@ -896,6 +897,14 @@ export class App {
     render(this.at('start'), '');
     this.replace(newLesson(this.state.clanName, this.state.clanColour));
     audio.play('bell');
+  }
+
+  /** As on a first visit: lessons or not, then a name. Nothing is saved until the village is founded. */
+  private startOver(): void {
+    this.openStart('welcome');
+    this.replace({ ...newGame(freshSeed()), settings: this.state.settings });
+    dropSave();
+    this.paintStart();
   }
 
   /** Back to the real village if there is one, otherwise on to founding it. */

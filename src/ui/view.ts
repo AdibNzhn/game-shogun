@@ -2,7 +2,7 @@
 import { hasBefore } from '../game/state';
 import type { BuildingId, ExpeditionId, GameState, GearSlot, GoodId, TechId } from '../game/types';
 import type { RankingId } from '../game/rankings';
-import type { Sprite, SpriteAtlas } from '../render/spriteAtlas';
+import type { Kit, Sprite, SpriteAtlas } from '../render/spriteAtlas';
 
 export type PanelId = 'build' | 'people' | 'trade' | 'stores' | 'study' | 'journeys' | 'clans' | 'almanac' | 'settings' | 'auto' | 'foe' | 'building' | 'villager';
 export type Tool = { kind: 'none' } | { kind: 'build'; id: BuildingId } | { kind: 'road' } | { kind: 'clear' } | { kind: 'move'; id: number | null };
@@ -68,3 +68,13 @@ export interface Page {
 /** A sprite as an <img>, scaled by whole numbers where it can be. */
 export const picture = (art: SpriteAtlas, key: string, sprite: Sprite, scale: number, alt = '', cls = 'px'): string =>
   `<img class="${cls}" src="${art.url(sprite, key)}" width="${Math.round(sprite.w * scale)}" height="${Math.round(sprite.h * scale)}" alt="${alt}">`;
+
+/** Fit a picture into a box, never blown up past twice its size. */
+const fitted = (art: SpriteAtlas, key: string, sprite: Sprite, box: number, most: number): string =>
+  picture(art, key, sprite, Math.min(most, box / sprite.w, box / sprite.h));
+
+export const captainPicture = (art: SpriteAtlas, kit: Kit, colour: string, box: number): string =>
+  fitted(art, `c:${colour}:${kit.unit}:${kit.mount}:${Object.values(kit.look).join(':')}`, art.captain(kit, colour, 0), box, 2);
+
+/** What a piece of gear looks like. */
+export const itemPicture = (art: SpriteAtlas, id: string, box = 38): string => `<span class="item">${fitted(art, `g:${id}`, art.item(id), box, 1.5)}</span>`;

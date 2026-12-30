@@ -1,6 +1,8 @@
 /** Villagers, travellers, pets and the fallback soldiers, drawn in code. Everyone faces right. */
 import type { BeastId, UnitClass } from '../game/types';
 import type { Drawn } from './proceduralBuildings';
+import { GEAR } from '../game/data';
+import { CARRY, HELMETS, paintArmour, paintHelmet, paintHorns, paintWeapon } from './gearArt';
 import { hex, Pixels, shade } from './pixels';
 import type { RGB } from './pixels';
 
@@ -15,7 +17,11 @@ export interface WalkerLook {
   pose: Pose;
   /** Colour of a carried bundle, or null for empty hands. */
   load: string | null;
-  sword: boolean;
+  /** Gear ids of what they carry and wear. */
+  weapon: string | null;
+  armour: string | null;
+  /** Whether armour covers the head too. Those from across the sea keep their own headcloth. */
+  helmet: boolean;
 }
 
 const INK: RGB = hex('#2c1f1f');
@@ -35,35 +41,15 @@ export function looksOf(look: number): { robe: string; hat: Hat; hair: string; s
   };
 }
 
-/** `seated` leaves out the legs and shadow, for somebody in a saddle. */
-export function drawWalker(l: WalkerLook, seated = false): Drawn {
-  const px = new Pixels(26, 34);
+/** Face, hair and whatever is worn on top. The crown is two pixels below y; `x + 1` is the back of the head. */
+export function paintHead(px: Pixels, l: WalkerLook, x: number, y: number): void {
   const robe = hex(l.robe), skin = hex(l.skin), hair = hex(l.hair);
-  const x = 8;
-  const lift = l.pose === 'stepA' || l.pose === 'stepB' ? 0 : 1;
-  const y = 4 + lift;
-  const trousers = shade(robe, 0.58);
-  // Legs
-  const [back, front] = l.pose === 'stepA' ? [-2, 3] : l.pose === 'stepB' ? [2, -1] : [0, 0];
-  if (!seated) {
-    px.rect(x + 2 + back, 25, 3, 4, shade(trousers, 0.8));
-    px.rect(x + 6 + front, 25, 3, 4, trousers);
-    px.rect(x + 2 + back, 29, 4, 1, hex('#c9a97a'));
-    px.rect(x + 6 + front, 29, 4, 1, hex('#dcc090'));
-  }
-  // Robe
-  for (let j = 0; j < 12; j++) {
-    const w = j < 2 ? 8 : j < 8 ? 9 : 10;
-    for (let i = 0; i < w; i++) px.set(x + 1 + i, y + 11 + j, shade(robe, i < 3 ? 1.16 : i > 6 ? 0.76 : 1));
-  }
-  px.line(x + 6, y + 11, x + 4, y + 16, shade(robe, 1.5));
-  px.rect(x + 1, y + 17, 9, 2, shade(robe, 0.55));
-  // Head
   px.rect(x + 1, y + 3, 9, 8, skin);
   px.rect(x + 1, y + 3, 3, 7, hair);
   px.rect(x + 1, y + 2, 9, 3, hair);
   px.rect(x + 7, y + 6, 1, 2, INK);
   px.rect(x + 9, y + 9, 1, 1, shade(skin, 0.8));
+  if (l.helmet && l.armour && HELMETS.includes(l.armour)) return paintHelmet(px, l.armour, x + 1, y + 2);
   switch (l.hat) {
     case 'straw':
       for (let j = 0; j < 5; j++) px.rect(x + 5 - j - (j > 2 ? 1 : 0), y - 1 + j, 2 + j * 2 + (j > 2 ? 2 : 0), 1, shade(hex('#dcb866'), 1.12 - j * 0.09));
@@ -101,6 +87,40 @@ export function drawWalker(l: WalkerLook, seated = false): Drawn {
       break;
     case 'none': break;
   }
+}
+
+/** `seated` leaves out the legs and shadow, for somebody in a saddle. */
+export function drawWalker(l: WalkerLook, seated = false): Drawn {
+  const px = new Pixels(56, 60);
+  const robe = hex(l.robe), skin = hex(l.skin);
+  const x = 22;
+  const lift = l.pose === 'stepA' || l.pose === 'stepB' ? 0 : 1;
+  const y = 26 + lift;
+  const trousers = shade(robe, 0.58);
+  const kind = l.weapon ? GEAR[l.weapon].unit ?? 'samurai' : null;
+  const busy = l.pose === 'work' || l.load !== null;
+  // With their hands full, people sling it on their back.
+  if (l.weapon && kind && busy) {
+    const long = kind === 'militia' || kind === 'archer' || kind === 'gunner';
+    paintWeapon(px, l.weapon, x + (long ? 5 : 9), y + 17, long ? -0.42 : -0.92, long ? -0.9 : 0.36);
+  }
+  // Legs
+  const [back, front] = l.pose === 'stepA' ? [-2, 3] : l.pose === 'stepB' ? [2, -1] : [0, 0];
+  if (!seated) {
+    px.rect(x + 2 + back, 47, 3, 4, shade(trousers, 0.8));
+    px.rect(x + 6 + front, 47, 3, 4, trousers);
+    px.rect(x + 2 + back, 51, 4, 1, hex('#c9a97a'));
+    px.rect(x + 6 + front, 51, 4, 1, hex('#dcc090'));
+  }
+  // Robe
+  for (let j = 0; j < 12; j++) {
+    const w = j < 2 ? 8 : j < 8 ? 9 : 10;
+    for (let i = 0; i < w; i++) px.set(x + 1 + i, y + 11 + j, shade(robe, i < 3 ? 1.16 : i > 6 ? 0.76 : 1));
+  }
+  px.line(x + 6, y + 11, x + 4, y + 16, shade(robe, 1.5));
+  px.rect(x + 1, y + 17, 9, 2, shade(robe, 0.55));
+  if (l.armour) paintArmour(px, l.armour, x + 1, y + 11, 10, 13);
+  paintHead(px, l, x, y);
   if (l.hat === 'hornbill') {
     // A woven red cloth hanging at the front, and beads.
     px.rect(x + 1, y + 17, 10, 2, hex('#a8322c'));
@@ -131,36 +151,20 @@ export function drawWalker(l: WalkerLook, seated = false): Drawn {
     px.rect(x + 7, y + 15, 3, 2, skin);
   } else {
     const swing = l.pose === 'stepA' ? -1 : l.pose === 'stepB' ? 1 : 0;
-    px.rect(x + 4 + swing, y + 12, 3, 6, shade(robe, 0.86));
-    px.rect(x + 4 + swing, y + 18, 2, 2, skin);
+    if (!l.weapon) {
+      if (!l.armour) px.rect(x + 4 + swing, y + 12, 3, 6, shade(robe, 0.86));
+      px.rect(x + 4 + swing, y + 18, 2, 2, skin);
+    }
   }
-  if (l.sword) px.line(x - 3, y + 21, x + 8, y + 16, hex('#3a3342'), 1);
   px.outline(INK, 0.72);
-  if (!seated) px.shadow(x + 6, 29, 8, 3);
-  return { px, ax: x + 5, ay: 30 };
-}
-
-export function drawPet(kind: string, colour: string, step: number): Drawn {
-  const px = new Pixels(16, 14);
-  const c = hex(colour);
-  if (kind === 'oldCrow' || kind === 'ringedHawk') {
-    px.rect(5, 4 + step, 6, 3, c);
-    px.rect(10, 3 + step, 3, 3, c);
-    px.set(13, 4 + step, hex('#e3b23c'));
-    px.line(6, 4 + step, step ? 2 : 3, step ? 1 : 8, shade(c, 0.75), 2);
-  } else {
-    px.rect(4, 6, 7, 4, c);
-    px.rect(10, 3, 4, 4, c);
-    px.rect(10, 2, 1, 2, shade(c, 0.7));
-    px.rect(13, 2, 1, 2, shade(c, 0.7));
-    px.set(13, 5, INK);
-    px.rect(5, 9, 5, 1, shade(c, 1.4));
-    px.rect(4 + step, 10, 1, 2, shade(c, 0.7));
-    px.rect(9 - step, 10, 1, 2, shade(c, 0.7));
-    px.line(4, 6, 2, 3 + step, c, 1);
+  if (l.weapon && kind && !busy) {
+    paintWeapon(px, l.weapon, x + 13, y + 16, ...CARRY[kind]);
+    px.line(x + 8, y + 13, x + 12, y + 15, shade(robe, 0.7), 2);
+    px.rect(x + 12, y + 15, 2, 2, skin);
   }
-  px.outline(INK, 0.6);
-  return { px, ax: 8, ay: 12 };
+  if (l.helmet && l.armour) paintHorns(px, l.armour, x + 1, y + 2);
+  if (!seated) px.shadow(x + 6, 51, 8, 3);
+  return { px, ax: x + 5, ay: 52 };
 }
 
 // ---------------------------------------------------------------- beasts
@@ -266,7 +270,7 @@ export function horse(px: Pixels, coat: RGB, trap: RGB, step: number): void {
 }
 
 /** A soldier in clan colours. */
-export function drawSoldier(cls: UnitClass, colour: string, step: number): Drawn {
+export function drawSoldier(cls: UnitClass, colour: string, step: number, coat = '#8a5a36'): Drawn {
   if (cls === 'beast') return drawBeast('wolf', step);
   const px = new Pixels(64, 62);
   const c = hex(colour);
@@ -274,7 +278,7 @@ export function drawSoldier(cls: UnitClass, colour: string, step: number): Drawn
   const mounted = cls === 'cavalry';
   const ox = mounted ? 18 : 24;
   const oy = mounted ? 2 : 16;
-  if (mounted) horse(px, hex('#8a5a36'), c, step);
+  if (mounted) horse(px, hex(coat), c, step);
   else {
     const a = step ? 3 : 0;
     px.rect(ox + 2 - a, oy + 32, 5, 8, cloth);

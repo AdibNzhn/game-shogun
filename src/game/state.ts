@@ -418,6 +418,13 @@ export function dropLesson(): void {
   } catch { /* Nothing was stored. */ }
 }
 
+/** Forget the village, for somebody who starts over. */
+export function dropSave(): void {
+  try {
+    localStorage.removeItem(SAVE_KEY);
+  } catch { /* Nothing was stored. */ }
+}
+
 /** Move a save that cannot be read out of the way instead of overwriting it. */
 export function setAside(): void {
   try {

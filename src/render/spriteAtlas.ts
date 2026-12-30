@@ -12,8 +12,11 @@ import { grain, hex, luma, mix, Pixels, shade } from './pixels';
 import type { RGB } from './pixels';
 import { drawBuilding, drawField, drawRock, drawTree } from './proceduralBuildings';
 import type { Drawn, TreeKind } from './proceduralBuildings';
-import { drawBeast, drawPet, drawSoldier, drawWalker } from './proceduralFolk';
-import { drawRider } from './proceduralMounts';
+import { drawCaptain } from './proceduralCaptain';
+import { drawBeast, drawSoldier, drawWalker } from './proceduralFolk';
+import { drawArmour, drawWeapon } from './gearArt';
+import { coatOf, drawMount, drawRider } from './proceduralMounts';
+import { drawPet } from './proceduralPets';
 import type { WalkerLook } from './proceduralFolk';
 import { drawBorneo } from './proceduralBorneo';
 import { drawGajah, drawMelayu, drawPalm } from './proceduralMelayu';
@@ -33,6 +36,26 @@ interface Sheet { image: string; frames: Record<string, Frame> }
 
 const SHEETS = import.meta.glob<Sheet>('../assets/sprites/*.json', { eager: true, import: 'default' });
 const IMAGES = import.meta.glob<string>('../assets/sprites/*.png', { eager: true, import: 'default', query: '?url' });
+
+/** A captain as they really look, for the battlefield and the lists. */
+export interface Kit { look: WalkerLook; unit: UnitClass; mount: string | null; pet: string | null }
+
+const lookKey = (l: WalkerLook): string => `${l.robe}:${l.hat}:${l.hair}:${l.skin}:${l.load}:${l.weapon}:${l.armour}:${l.helmet}`;
+
+/** Cut away the empty margin round a picture. */
+function trim({ px, ax, ay }: Drawn): Drawn {
+  let left = px.w, right = 0, top = px.h, bottom = 0;
+  for (let y = 0; y < px.h; y++) for (let x = 0; x < px.w; x++) if (px.alpha(x, y)) {
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
+  }
+  if (right < left) return { px, ax, ay };
+  const out = new Pixels(right - left + 1, bottom - top + 1);
+  for (let y = 0; y < out.h; y++) out.data.set(px.data.subarray(((y + top) * px.w + left) * 4, ((y + top) * px.w + right + 1) * 4), y * out.w * 4);
+  return { px: out, ax: ax - left, ay: ay - top };
+}
 
 type Recolour = (r: number, g: number, b: number, x: number, y: number) => RGB | null;
 
@@ -143,16 +166,33 @@ export class SpriteAtlas {
   }
 
   walker(look: WalkerLook): Sprite {
-    return this.keep(`w:${look.robe}:${look.hat}:${look.hair}:${look.skin}:${look.pose}:${look.load}:${look.sword}`, () => drawWalker(look));
+    return this.keep(`w:${look.pose}:${lookKey(look)}`, () => trim(drawWalker(look)));
   }
 
   /** A villager in the saddle. */
   rider(look: WalkerLook, mount: string, step: number): Sprite {
-    return this.keep(`h:${mount}:${step}:${look.robe}:${look.hat}:${look.hair}:${look.skin}:${look.load}:${look.sword}`, () => drawRider(look, mount, step));
+    return this.keep(`h:${mount}:${step}:${lookKey(look)}`, () => trim(drawRider(look, mount, step)));
+  }
+
+  /** A mount standing by while its owner works. */
+  mount(id: string, step = 0): Sprite {
+    return this.keep(`s:${id}:${step}`, () => trim(drawMount(id, step)));
+  }
+
+  captain({ look, unit, mount }: Kit, colour: string, step: number): Sprite {
+    return this.keep(`c:${unit}:${mount}:${colour}:${step}:${lookKey(look)}`, () => trim(drawCaptain(look, unit, mount, colour, step)));
+  }
+
+  /** A piece of gear by itself. */
+  item(id: string): Sprite {
+    const { slot } = GEAR[id];
+    if (slot === 'mount') return this.mount(id);
+    if (slot === 'pet') return this.pet(id, 0);
+    return this.keep(`g:${id}`, () => trim(slot === 'weapon' ? drawWeapon(id) : drawArmour(id)));
   }
 
   pet(id: string, step: number): Sprite {
-    return this.keep(`p:${id}:${step}`, () => drawPet(id, GEAR[id].tint ?? '#8a6a48', step));
+    return this.keep(`p:${id}:${step}`, () => trim(drawPet(id, step)));
   }
 
   beast(kind: BeastId, step: number): Sprite {
@@ -164,18 +204,18 @@ export class SpriteAtlas {
   }
 
   /** A soldier or captain dressed for their country. `grand` marks a commander. */
-  soldier(cls: UnitClass, colour: string, step: number, dress: Dress, grand = false): Sprite {
-    if (dress === 'isles' || cls === 'beast') return grand ? this.portrait(cls, colour) : this.unit(cls, colour, step);
-    return this.keep(`m:${dress}:${cls}:${colour}:${step}:${grand}`, () => (dress === 'gajah' ? drawGajah(colour, step, grand) : dress === 'melayu' ? drawMelayu(cls, colour, step, grand) : drawBorneo(dress, cls, colour, step, grand)));
+  soldier(cls: UnitClass, colour: string, step: number, dress: Dress, grand = false, mount: string | null = null): Sprite {
+    if (dress === 'isles' || cls === 'beast') return grand ? this.portrait(cls, colour) : this.unit(cls, colour, step, mount);
+    const coat = cls === 'cavalry' ? coatOf(mount) : undefined;
+    return this.keep(`m:${dress}:${cls}:${colour}:${step}:${grand}:${coat}`, () => (dress === 'gajah' ? drawGajah(colour, step, grand) : dress === 'melayu' ? drawMelayu(cls, colour, step, grand, coat) : drawBorneo(dress, cls, colour, step, grand, coat)));
   }
 
   /** A battle unit in clan colours. */
-  unit(cls: UnitClass, colour: string, step: number): Sprite {
-    const known = this.cache.get(`u:${cls}:${colour}:${step}`);
-    if (known) return known;
-    return this.keep(`u:${cls}:${colour}:${step}`, () => {
+  unit(cls: UnitClass, colour: string, step: number, mount: string | null = null): Sprite {
+    const coat = cls === 'cavalry' ? coatOf(mount) : undefined;
+    return this.keep(`u:${cls}:${colour}:${step}:${coat}`, () => {
       const cut = this.cut(`unit.${cls}`);
-      if (!cut) return drawSoldier(cls, colour, step);
+      if (!cut) return drawSoldier(cls, colour, step, coat);
       recolour(cut.px, liveryFor(colour));
       return { px: cut.px, ax: cut.frame.ax, ay: cut.frame.ay, fromSheet: true };
     });

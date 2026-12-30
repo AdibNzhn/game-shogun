@@ -5,15 +5,17 @@ import { formationEdge } from '../game/battleSim';
 import { effectsOf, skillName } from '../game/fieldEffects';
 import { formationAgainst } from '../game/scouting';
 import type { Battle, BattleCause, FormationId } from '../game/types';
-import type { SpriteAtlas } from '../render/spriteAtlas';
+import type { Kit, SpriteAtlas } from '../render/spriteAtlas';
 import { crest } from './clansPanel';
 import { button, each, esc, icon, meter, num, when } from './html';
 import { effectChips, weatherIcon } from './scoutUi';
-import { picture } from './view';
+import { captainPicture, picture } from './view';
 
 export interface BattleView {
   battle: Battle;
   cause: BattleCause;
+  /** What your captains carry, wear and ride. */
+  kits: ReadonlyMap<number, Kit>;
   speed: number;
   paused: boolean;
   sure: boolean;
@@ -44,6 +46,11 @@ export function battleOrders(v: BattleView, art: SpriteAtlas): string {
   const mine = b.squads.filter((q) => q.side === 0);
   const chosen = b.squads[v.pick];
   const best = formationAgainst(b.formations[1]);
+  const mug = (q: Battle['squads'][number]): string => {
+    const kit = q.villagerId === null ? undefined : v.kits.get(q.villagerId);
+    if (kit) return captainPicture(art, kit, b.setup.colours[0], 50);
+    return picture(art, `u:${q.look.dress}:${q.cls}:${b.setup.colours[0]}`, art.soldier(q.cls, b.setup.colours[0], 0, q.look.dress), q.look.dress === 'gajah' ? 0.48 : 0.8);
+  };
   const doing = (id: number): string => {
     const { order } = b.squads[id];
     return order.kind === 'attack' ? 'Hunting' : order.kind === 'lead' ? 'Yours' : order.kind === 'move' ? 'Marching' : order.kind === 'hold' ? 'Holding' : 'Charging';
@@ -58,7 +65,7 @@ export function battleOrders(v: BattleView, art: SpriteAtlas): string {
       const out = down || q.routed;
       const ready = q.skillReady <= 0 && !out;
       return `<div class="squad${ready && !placing ? ' ready' : ''}${out ? ' out' : ''}${q.id === v.pick ? ' picked' : ''}">
-        ${button('pick', `<span class="mug">${picture(art, `u:${q.look.dress}:${q.cls}:${b.setup.colours[0]}`, art.soldier(q.cls, b.setup.colours[0], 0, q.look.dress), q.look.dress === 'gajah' ? 0.48 : 0.8)}</span>
+        ${button('pick', `<span class="mug">${mug(q)}</span>
         <span class="txt"><b>${esc(q.name)}</b><small>${down ? 'Fallen' : q.routed ? 'Routed' : placing ? `${q.size} strong` : `${q.alive} of ${q.size}`}</small>${when(!placing, () => `${meter(q.morale / 100, q.morale < 35 ? 'red' : 'blue', `Morale ${Math.round(q.morale)}`)}<small class="now">${out ? '' : doing(q.id)}</small>`)}</span>`, { a: q.id, cls: 'pick', on: q.id === v.pick, label: `Choose ${q.name}` })}
         ${when(!placing, () => button('skill', `${esc(skillName(q))}${ready || out ? '' : ` ${Math.ceil(q.skillReady)}`}`, { a: q.id, cls: 'skill', off: ready ? null : 'Not ready yet.', label: `${q.name}: ${skillName(q)}` }))}</div>`;
     })}</div>

@@ -2,11 +2,11 @@
 import { CLANS, FORMATION_IDS, FORMATIONS, farUnit, ridesElephants, TERRAINS, UNITS, WEATHERS } from '../game/data';
 import { effectsOf } from '../game/fieldEffects';
 import { scout } from '../game/scouting';
-import { dressOf } from '../game/villagers';
 import type { BattleCause, Dress, FieldEffect, ProvinceTerrain, UnitClass, WeatherId } from '../game/types';
 import { button, each, esc, icon, many, when } from './html';
 import type { IconId } from '../render/icons';
-import { picture } from './view';
+import { captainPicture, picture } from './view';
+import { kitOf } from '../render/villageRenderer';
 import type { Page } from './view';
 
 export const weatherIcon = (w: WeatherId): IconId => (w === 'clear' ? 'sun' : w === 'rain' ? 'cloud' : w);
@@ -53,6 +53,10 @@ export function scoutReport(p: Page, cause: BattleCause): string {
     const sprite = beast ? art.beast(beast, 0) : art.soldier(cls, colour, 0, dress);
     return picture(art, beast ? `a:${beast}` : `u:${dress}:${cls}:${colour}`, sprite, dress === 'gajah' ? 0.5 : 0.8);
   };
+  const mine = (id: number | null): string => {
+    const v = s.villagers.find((o) => o.id === id);
+    return v ? `<span class="item">${captainPicture(art, kitOf(v), s.clanColour, 50)}</span>` : '';
+  };
   const called = (c: UnitClass): string => (folk && c !== 'beast' ? farUnit(folk, c).short : SHORT[c]);
   const fightsAs = (c: UnitClass): string => (folk && c !== 'beast' ? `Fight as ${SHORT[c].toLowerCase()}. ` : '');
   return `
@@ -62,7 +66,7 @@ export function scoutReport(p: Page, cause: BattleCause): string {
     ${when(r.bring.length, () => `<p>Bring <b>${names(r.bring)}</b>.</p>`)}
     ${fieldNote(r.foe.weather, r.foe.terrain)}
     <h3>Your squads</h3>
-    ${r.mine.length ? `<ul class="rows">${each(r.mine, (m) => `<li>${button('villager', `${face(m.hero.cls, s.clanColour, dressOf(m.hero))}<span><b>${esc(m.hero.name)}</b><small>${UNITS[m.hero.cls].name}, level ${m.hero.level}, ${m.hero.troops + 1} strong</small></span>`, { a: m.hero.villagerId as number, cls: 'who' })}
+    ${r.mine.length ? `<ul class="rows">${each(r.mine, (m) => `<li>${button('villager', `${mine(m.hero.villagerId)}<span><b>${esc(m.hero.name)}</b><small>${UNITS[m.hero.cls].name}, level ${m.hero.level}, ${m.hero.troops + 1} strong</small></span>`, { a: m.hero.villagerId as number, cls: 'who' })}
         <span class="match">${when(m.good.length, () => `<small class="ok">Beats ${names(m.good)}</small>`)}${when(m.bad.length, () => `<small class="warn">Weak to ${names(m.bad)}</small>`)}${when(!m.good.length && !m.bad.length, () => '<small>Even match</small>')}</span></li>`)}</ul>
       <h3>Formation <small>theirs is ${FORMATIONS[r.foe.formation].name.toLowerCase()}</small></h3>
       <div class="chips">${each(FORMATION_IDS, (f) => button('formation', `<b>${esc(FORMATIONS[f].name)}</b>${when(f === r.formation, () => '<small class="ok">Beats theirs</small>')}`, { a: f, cls: 'chip', on: s.formation === f }))}</div>

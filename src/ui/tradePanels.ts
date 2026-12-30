@@ -6,15 +6,16 @@ import type { GoodId, TechId } from '../game/types';
 import { appetite } from '../game/villagers';
 import { button, each, esc, good, icon, many, meter, num, price, when } from './html';
 import { face, gearFacts } from './peoplePanel';
+import { itemPicture } from './view';
 import type { Page } from './view';
 
-export function tradePanel({ s }: Page): string {
+export function tradePanel({ s, art }: Page): string {
   const cap = storageCap(s);
   const eats = s.villagers.reduce((n, v) => n + appetite(v), 0);
   const rest = 10 - (s.day - s.lastFestival);
   return `
     ${when(s.caravan, () => `<h3>Caravan at the gate <small>${s.caravan && s.caravan.until > s.day ? `leaves in ${many(s.caravan.until - s.day + 1, 'day')}` : 'leaves tonight'}</small></h3>
-      <ul class="rows">${each(s.caravan?.offers ?? [], (o, i) => `<li><span>${o.gear ? `<b>${esc(GEAR[o.gear].name)}</b><small>${esc(gearFacts(GEAR[o.gear]))}</small>` : `${good(o.good as GoodId)}${o.qty} ${esc(GOODS[o.good as GoodId].name.toLowerCase())}`}</span>${o.sold ? '<em>Sold</em>' : button('offer', price(s, { coins: o.coins, goods: {} }), { a: i, cls: 'btn small', label: `Buy for ${o.coins} coins` })}</li>`)}</ul>`)}
+      <ul class="rows">${each(s.caravan?.offers ?? [], (o, i) => `<li>${o.gear ? itemPicture(art, o.gear) : ''}<span class="txt">${o.gear ? `<b>${esc(GEAR[o.gear].name)}</b><small>${esc(gearFacts(GEAR[o.gear]))}</small>` : `${good(o.good as GoodId)}${o.qty} ${esc(GOODS[o.good as GoodId].name.toLowerCase())}`}</span>${o.sold ? '<em>Sold</em>' : button('offer', price(s, { coins: o.coins, goods: {} }), { a: i, cls: 'btn small', label: `Buy for ${o.coins} coins` })}</li>`)}</ul>`)}
     <h3>Orders from patrons</h3>
     ${s.requests.length ? `<ul class="rows">${each(s.requests, (r) => {
       const have = Math.floor(s.stock[r.good]);

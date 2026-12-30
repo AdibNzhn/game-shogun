@@ -3,6 +3,7 @@ import { hex, Pixels, shade } from './pixels';
 import type { RGB } from './pixels';
 import type { Drawn } from './proceduralBuildings';
 import { drawWalker } from './proceduralFolk';
+import { paste } from './gearArt';
 import type { WalkerLook } from './proceduralFolk';
 
 const INK: RGB = hex('#2c1f1f');
@@ -24,6 +25,9 @@ const COATS: Record<string, { coat: string; mane: string; cloth: string }> = {
   kudaBajau: { coat: '#a4683a', mane: '#3a241a', cloth: '#d9a62e' },
   mistStag: { coat: '#dfe3dc', mane: '#a9b7b4', cloth: '#5f9a94' },
 };
+
+/** The colour of a horse seen among others. */
+export const coatOf = (mount: string | null): string | undefined => (mount ? COATS[mount]?.coat : undefined);
 
 function steed(kind: string, step: number): Steed {
   const px = new Pixels(56, 58);
@@ -101,17 +105,29 @@ function elephant(step: number): Steed {
 /** How much taller somebody is in the saddle. */
 export const saddleHeight = (mount: string | null): number => (mount === 'gajah' ? 30 : mount ? 14 : 0);
 
-export function drawRider(look: WalkerLook, mount: string, step: number): Drawn {
-  const s = mount === 'gajah' ? elephant(step) : steed(mount, step);
-  const rider = drawWalker({ ...look, pose: 'stand' }, true).px;
-  for (let y = 0; y < rider.h; y++) for (let x = 0; x < rider.w; x++) {
-    const i = (y * rider.w + x) * 4;
-    if (rider.data[i + 3]) s.px.set(x + s.dx, y + s.dy, [rider.data[i], rider.data[i + 1], rider.data[i + 2]], rider.data[i + 3]);
-  }
-  // One leg over the near side.
-  const leg = shade(hex(look.robe), 0.5);
-  s.px.rect(s.dx + 14, s.dy + 26, 4, 6, leg);
-  s.px.rect(s.dx + 14, s.dy + 31, 6, 2, hex('#dcc090'));
+const beastOf = (mount: string, step: number): Steed => (mount === 'gajah' ? elephant(step) : steed(mount, step));
+
+/** The animal alone, waiting for its rider. */
+export function drawMount(mount: string, step: number): Drawn {
+  const s = beastOf(mount, step);
   s.px.shadow(s.ax, s.ay - 1, mount === 'gajah' ? 24 : 17, 4);
   return { px: s.px, ax: s.ax, ay: s.ay };
+}
+
+/** Somebody in the saddle. Their picture may stand well above the animal, spear and all. */
+export function mounted(mount: string, step: number, rider: Pixels, dx: number, dy: number, leg: RGB): Drawn {
+  const s = beastOf(mount, step);
+  const over = 40;
+  const px = new Pixels(s.px.w + 40, s.px.h + over);
+  paste(px, s.px, 16, over);
+  paste(px, rider, 16 + s.dx + dx, over + s.dy + dy);
+  // One leg over the near side.
+  px.rect(16 + s.dx + 14, over + s.dy + 26, 4, 6, leg);
+  px.rect(16 + s.dx + 14, over + s.dy + 31, 6, 2, hex('#dcc090'));
+  px.shadow(16 + s.ax, over + s.ay - 1, mount === 'gajah' ? 24 : 17, 4);
+  return { px, ax: 16 + s.ax, ay: over + s.ay };
+}
+
+export function drawRider(look: WalkerLook, mount: string, step: number): Drawn {
+  return mounted(mount, step, drawWalker({ ...look, pose: 'stand' }, true).px, -14, -22, shade(hex(look.robe), 0.5));
 }

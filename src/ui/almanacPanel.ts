@@ -9,7 +9,7 @@ import { united as allUnited, scoreOf, yearOf, dayOfSeason, seasonOf } from '../
 import { button, each, esc, good, num, tabs, when } from './html';
 import { gearFacts } from './peoplePanel';
 import { goodFacts } from './storesPanel';
-import { picture } from './view';
+import { itemPicture, picture } from './view';
 import type { Page } from './view';
 
 const TABS = [['guide', 'How to play'], ['goods', 'Goods'], ['combos', 'Combinations'], ['war', 'War'], ['heroes', 'Heroes'], ['gear', 'Gear'], ['chronicle', 'Chronicle']] as const;
@@ -72,9 +72,9 @@ const heroes = ({ s }: Page): string => {
   <h3>Challengers</h3><ul class="rows">${each(CHALLENGE_IDS, (c) => `<li class="${s.beaten[c] ? 'done' : ''}"><span><b>${esc(CHALLENGES[c].name)}</b><small>${CHALLENGES[c].hero ? `Brings ${esc(HEROES[CHALLENGES[c].hero as keyof typeof HEROES].name)}.` : `Brings a ${esc(GEAR[CHALLENGES[c].gear as string].name.toLowerCase())}, which fights beside its owner.`}</small></span><span>${s.beaten[c] ? `Beaten ${s.beaten[c]}×` : ''}</span></li>`)}</ul>`;
 };
 
-const gear = ({ s }: Page): string => `<p>Some pieces cannot be forged. Look for them on journeys, in caravans and across the sea.</p><ul class="rows">${each(GEAR_IDS, (g) => {
+const gear = ({ s, art }: Page): string => `<p>Some pieces cannot be forged. Look for them on journeys, in caravans and across the sea.</p><ul class="rows">${each(GEAR_IDS, (g) => {
   const have = s.gear[g] > 0 || s.villagers.some((v) => Object.values(v.gear).includes(g));
-  return `<li class="${have ? 'done' : ''}"><span><b>${esc(GEAR[g].name)}</b><small>${esc(GEAR[g].note)} ${esc(gearFacts(GEAR[g]))}.</small></span><span>${GEAR[g].forged ? 'Forged' : 'Found'}</span></li>`;
+  return `<li class="${have ? 'done' : ''}">${itemPicture(art, g)}<span class="txt"><b>${esc(GEAR[g].name)}</b><small>${esc(GEAR[g].note)} ${esc(gearFacts(GEAR[g]))}.</small></span><span>${GEAR[g].forged ? 'Forged' : 'Found'}</span></li>`;
 })}</ul>`;
 
 const chronicle = ({ s }: Page): string => {
