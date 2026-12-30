@@ -321,6 +321,9 @@ export function setRecipe(state: GameState, id: number, recipe: RecipeId | null)
 
 // ---------------------------------------------------------------- land
 
+/** Land the village may still claim: none once it has as much as fifty people can use. */
+export const landLeft = (state: GameState): boolean => state.plots.filter(Boolean).length <= PLOT_COSTS.length;
+
 export const plotCost = (state: GameState): number => PLOT_COSTS[Math.min(PLOT_COSTS.length - 1, state.plots.filter(Boolean).length - 1)];
 
 export function plotProblem(state: GameState, plot: number): string | null {
@@ -332,7 +335,7 @@ export function plotProblem(state: GameState, plot: number): string | null {
   const extra = state.plots.filter(Boolean).length - 1;
   if (extra >= RANKS[rankOf(state.renown)].plots) {
     const next = RANKS.find((r) => r.plots > extra);
-    return next ? `You must be a ${next.name.toLowerCase()} (${next.renown} renown) to claim more land.` : 'There is no more land.';
+    return next ? `You must be a ${next.name.toLowerCase()} (${next.renown} renown) to claim more land.` : `${extra + 1} plots are all a village this size can look after.`;
   }
   return state.coins < plotCost(state) ? `This plot costs ${plotCost(state)} coins.` : null;
 }

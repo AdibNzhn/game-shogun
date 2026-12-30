@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { crowd, farewell, farewellProblem, settlerProblem, welcomeSettler } from '../src/game/commands';
-import { BUILDINGS, GOALS, HANDS, RANKS } from '../src/game/data';
+import { buyPlot, crowd, farewell, farewellProblem, landLeft, plotCost, plotProblem, settlerProblem, welcomeSettler } from '../src/game/commands';
+import { BUILDINGS, GOALS, HANDS, PLOT_COSTS, RANKS } from '../src/game/data';
 import { roomFor } from '../src/game/rules';
 import { deserialise, newBuilding, newGame, newVillager, serialise } from '../src/game/state';
 import { runSteward } from '../src/game/steward';
@@ -85,5 +85,44 @@ describe('a small village', () => {
     expect(s.villagers.length).toBeGreaterThan(25);
     const run = new Set(s.buildings.filter((b) => s.villagers.some((v) => v.workId === b.id)).map((b) => b.kind));
     for (const kind of ['paddy', 'mill', 'teaShop', 'lumberCamp', 'sawmill', 'studyHall'] as const) expect(run.has(kind)).toBe(true);
+  });
+});
+
+describe('a small piece of land', () => {
+  const grand = (): GameState => ({ ...newGame(5), renown: 5000, coins: 1e6 });
+
+  it('sells three plots besides the first, and no more', () => {
+    let s = grand();
+    for (const plot of [3, 5, 1]) {
+      expect(landLeft(s)).toBe(true);
+      const r = buyPlot(s, plot);
+      if (!r.ok) throw new Error(r.why);
+      s = r.state;
+    }
+    expect(landLeft(s)).toBe(false);
+    expect(plotProblem(s, 7)).toContain('4 plots');
+    expect(RANKS.every((r) => r.plots <= PLOT_COSTS.length)).toBe(true);
+  });
+
+  it('leaves older villages all the land they bought', () => {
+    const s = grand();
+    s.plots = s.plots.map(() => true);
+    const old = deserialise(serialise(s));
+    expect(old.plots.every(Boolean)).toBe(true);
+    expect(landLeft(old)).toBe(false);
+    expect(plotCost(old)).toBe(PLOT_COSTS[PLOT_COSTS.length - 1]);
+  });
+
+  it('is built up close to the manor by the steward', () => {
+    let s = newGame(11);
+    s.auto.on = true;
+    s.renown = 1500;
+    s.coins = 20000;
+    for (let i = 0; i < 24 * 30; i++) s = runSteward(advanceVillage(s, 1).state).state;
+    const home = s.buildings.find((b) => b.kind === 'manor')!;
+    const far = s.buildings.map((b) => Math.max(Math.abs(b.x - home.x), Math.abs(b.y - home.y))).sort((a, b) => a - b);
+    expect(far.length).toBeGreaterThan(30);
+    expect(far[Math.floor(far.length / 2)]).toBeLessThanOrEqual(10);
+    expect(far[far.length - 1]).toBeLessThanOrEqual(24);
   });
 });

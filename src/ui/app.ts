@@ -11,7 +11,7 @@ import { joinHero, welcomeVisitor } from '../game/challenges';
 import { askPledge, askTruce, battleFor, demandTribute, forecast, isAlly, landOf, musterable, payRaiders, sendGift, settleBattle } from '../game/campaign';
 import {
   assign, assignBest, build, buildPrice, buyOffer, buyPlot, clearArea, clearing, clearTile, crowd, demolish, equip, farewell, fillRequest, giveGift, holdFestival, layRoad, makeGear, moveBuilding, movePrice, moveProblem,
-  plotCost, plotProblem, roadPrice, roadProblem, sendExpedition, setCrop, setRecipe, setSquad, shortfall, siteProblem, study, studyProblem, trainCaptain, trainCaptains, upgrade, welcomeSettler,
+  landLeft, plotCost, plotProblem, roadPrice, roadProblem, sendExpedition, setCrop, setRecipe, setSquad, shortfall, siteProblem, study, studyProblem, trainCaptain, trainCaptains, upgrade, welcomeSettler,
 } from '../game/commands';
 import { BUILDINGS, CLAN_COLOURS, MELAYU_IDS, TECH_IDS } from '../game/data';
 import { COMPANIONS, giftText, HEROES } from '../game/heroes';
@@ -200,7 +200,7 @@ export class App {
   private hover(x: number, y: number): void {
     const tile = this.view.tool.kind === 'clear' ? this.clearSpot(x, y) : this.village.pick(x, y, layoutOf(this.state));
     const plot = this.village.pickPlot(x, y);
-    this.seen.hoverPlot = this.view.tool.kind === 'none' && plot >= 0 && !this.state.plots[plot] ? plot : -1;
+    this.seen.hoverPlot = this.view.tool.kind === 'none' && plot >= 0 && !this.state.plots[plot] && landLeft(this.state) ? plot : -1;
     const i = this.centred(tile);
     if (i !== this.seen.hover) {
       this.seen.hover = i;

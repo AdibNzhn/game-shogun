@@ -244,13 +244,14 @@ export const PATRONS = ['Abbess of the Reed Temple', 'Ferryman Goro', 'Widow at 
 export const RANKS: RankDef[] = [
   { name: 'Hamlet', renown: 0, squads: 3, plots: 0, people: 12 },
   { name: 'Village', renown: 60, squads: 4, plots: 1, people: 18 },
-  { name: 'Post town', renown: 220, squads: 5, plots: 3, people: 25 },
-  { name: 'Market town', renown: 600, squads: 6, plots: 5, people: 32 },
-  { name: 'Castle town', renown: 1400, squads: 7, plots: 7, people: 40 },
-  { name: 'Great domain', renown: 3000, squads: 8, plots: 8, people: 50 },
+  { name: 'Post town', renown: 220, squads: 5, plots: 2, people: 25 },
+  { name: 'Market town', renown: 600, squads: 6, plots: 2, people: 32 },
+  { name: 'Castle town', renown: 1400, squads: 7, plots: 3, people: 40 },
+  { name: 'Great domain', renown: 3000, squads: 8, plots: 3, people: 50 },
 ];
 /** Coins for the first, second … extra plot. */
-export const PLOT_COSTS = [400, 900, 1600, 2600, 4000, 6000, 9000, 13000];
+/** Three plots besides the first are plenty for fifty people. */
+export const PLOT_COSTS = [400, 1200, 3000];
 
 export const EXPEDITIONS: Record<ExpeditionId, ExpeditionDef> = {
   bambooPath: { name: 'Bamboo path', note: 'A day in the grove behind the village.', days: 1, danger: 0.05, rank: 0, loot: { wood: 14, buckwheat: 6 }, coins: [20, 60], finds: ['strawCoat', 'bambooSpear'] },

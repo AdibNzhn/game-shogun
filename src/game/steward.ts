@@ -20,7 +20,7 @@ export const AUTO_JOBS: Record<AutoJob, { name: string; note: string }> = {
   study: { name: 'Study', note: 'Learn the cheapest technique that is open.' },
   build: { name: 'Build', note: 'Put up farms, homes, workshops and shops, and the roads between them.' },
   upgrade: { name: 'Improve buildings', note: 'With coins and planks to spare.' },
-  land: { name: 'Buy land', note: 'As soon as your rank allows it.' },
+  land: { name: 'Buy land', note: 'When the village has filled what it has.' },
   trips: { name: 'Expeditions', note: 'Send two free villagers when the work can spare them.' },
   festival: { name: 'Festivals', note: 'Hold one whenever the people are ready.' },
   raids: { name: 'Pay off raiders', note: 'Leave this off if you want to fight them yourself.' },
@@ -94,6 +94,9 @@ const JOBS: Record<AutoJob, (d: Desk) => void> = {
   },
   land(d) {
     // Along the highway first, where travellers pass.
+    // One plot early on, and more only once the village has filled what it has.
+    const owned = d.s.plots.filter(Boolean).length;
+    if (owned > 1 && d.s.buildings.length < owned * 20) return;
     const plot = [5, 3, 7, 1, 8, 6, 2, 0].find((p) => command.plotProblem(d.s, p) === null);
     if (plot !== undefined && d.purse >= command.plotCost(d.s) * 1.3) d.do(command.buyPlot(d.s, plot), 'Bought new land.');
   },
@@ -280,7 +283,7 @@ function raise(d: Desk): void {
     // Save up for a dear building, but do not wait on goods that something cheaper may help to make.
     if (d.purse < price.coins) return;
     if (command.shortfall(d.s, price)) continue;
-    const site = findSite(d.s, kind) ?? openSite(d, kind);
+    const site = closeSite(d, kind);
     if (!site) continue;
     if (d.purse < command.buildPrice(d.s, kind, ...site).coins) return;
     if (!d.do(command.build(d.s, kind, ...site), `Built a ${lower(BUILDINGS[kind].name)}.`)) continue;
@@ -306,7 +309,7 @@ const hasSideStreet = (s: GameState): boolean => {
 };
 
 /** The best free spot beside a road, or any spot at all for work that needs no customers. */
-function findSite(s: GameState, kind: BuildingId, roadless = false): [number, number] | null {
+function findSite(s: GameState, kind: BuildingId, within: number, roadless = false): [number, number] | null {
   const layout = layoutOf(s);
   const size = sizeOf(kind);
   const home = s.buildings.find((b) => b.kind === 'manor') as Building;
@@ -319,7 +322,7 @@ function findSite(s: GameState, kind: BuildingId, roadless = false): [number, nu
     for (let x = 0; x <= WORLD - size; x++) {
       if (!s.plots[plotOf(x, y)] || layout.occupied[tileAt(x, y)] || isStreet(x) || (size === 2 && isStreet(x + 1))) continue;
       const far = Math.abs(x - home.x) * 0.7 + Math.abs(y - home.y);
-      if (far - 14 >= least) continue;
+      if (far > within || far - 14 >= least) continue;
       let onRoad = false;
       for (let k = 0; k < size; k++) {
         if ((y > 0 && layout.road[tileAt(x + k, y - 1)]) || (y + size < WORLD && layout.road[tileAt(x + k, y + size)]) || (x > 0 && layout.road[tileAt(x - 1, y + k)]) || (x + size < WORLD && layout.road[tileAt(x + size, y + k)])) onRoad = true;
@@ -347,21 +350,30 @@ function nearWater(s: GameState, x: number, y: number, size: number): boolean {
   return false;
 }
 
+/** A side street close to the manor beats a spot far down the highway, so look near home first and widen the ring. */
+function closeSite(d: Desk, kind: BuildingId): [number, number] | null {
+  for (const within of [13, 20, Infinity]) {
+    const site = findSite(d.s, kind, within) ?? openSite(d, kind, within);
+    if (site) return site;
+  }
+  return null;
+}
+
 /** Make room by laying more road, then look again. */
-function openSite(d: Desk, kind: BuildingId): [number, number] | null {
-  const loose = BUILDINGS[kind].gathers ? findSite(d.s, kind, true) : null;
+function openSite(d: Desk, kind: BuildingId, within: number): [number, number] | null {
+  const loose = BUILDINGS[kind].gathers ? findSite(d.s, kind, within, true) : null;
   if (loose) return loose;
   for (const line of streets(d.s).slice(0, 5)) {
     const coins = line.reduce((n, i) => n + command.roadPrice(d.s, i), 0);
     if (d.purse < coins + command.buildPrice(d.s, kind).coins) continue;
     const laid = command.layRoad(d.s, line);
     if (!laid.ok) continue;
-    const site = findSite(laid.state, kind);
+    const site = findSite(laid.state, kind, within);
     if (!site) continue;
     d.do(laid, 'Laid a road.');
     return site;
   }
-  return BUILDINGS[kind].sells ? null : findSite(d.s, kind, true);
+  return BUILDINGS[kind].sells ? null : findSite(d.s, kind, within, true);
 }
 
 /** Every way a side street could start or grow by one block, nearest and cheapest first. */
