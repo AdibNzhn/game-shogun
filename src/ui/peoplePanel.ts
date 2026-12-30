@@ -1,5 +1,5 @@
 import { crowd, farewellProblem, gearLock, settlerCost, settlerProblem, trainCaptain, trainCaptains } from '../game/commands';
-import { nameRoom } from '../game/arrivals';
+import { nameRoom, retireProblem, stepsAside, worth } from '../game/arrivals';
 import { called, CALLING_IDS, CALLINGS, COMMON_LEVEL, named } from '../game/callings';
 import { armyPower, maxSquads, musterable } from '../game/campaign';
 import { BUILDINGS, GEAR, GEAR_IDS, GOOD_IDS, RANKS, SKILLS, TRAITS, UNITS } from '../game/data';
@@ -70,7 +70,7 @@ export function peoplePanel(p: Page): string {
     ${when(leaving, () => `<p class="hint">The village has more people than it needs. Common folk with no post and the least experience go first. Captains and heroes stay.</p>`)}`;
   const spare = spareHands(s), posts = openPosts(s);
   const give = spare && posts ? button('employ', `${icon('hammer')}Give ${many(spare, 'spare villager')} work`) : '';
-  const idle = v.peopleTab === 'all' ? `${give}<p class="hint">${list.length} of ${nameRoom(s)} people with names. More come when you win a province, beat a troublemaker for the first time, or rise in rank. In a full village a porter makes way for them.</p>` : v.peopleTab !== 'free' ? '' : `${give}
+  const idle = v.peopleTab === 'all' ? `${give}<p class="hint">${list.length} of ${nameRoom(s)} people with names. More come when you win a province, beat a troublemaker for the first time, or rise in rank. In a full village a porter makes way for them.</p>${waitingList(p)}` : v.peopleTab !== 'free' ? '' : `${give}
     <p class="hint">${s.villagers.filter((o) => o.workId === null).length} without a post carry goods between buildings. About ${portersWanted(s)} are enough here.${spare && !posts ? ' <b>There are more than you need, but every post is taken. Build more farms, workshops or shops.</b>' : ''}</p>`;
   return `${about}
     ${tabs('peopleTab', TABS, v.peopleTab)}
@@ -82,6 +82,19 @@ export function peoplePanel(p: Page): string {
       <div class="cards">${each(list.slice(0, v.shown), (o) => button('villager', `<span class="pic">${face(p, o, 1.5)}</span><span class="txt"><b>${esc(o.name)}${o.hero ? '<i class="star" title="Hero">★</i>' : ''}${o.squad ? icon('renown', 'Captain') : ''}</b><small>Level ${o.level}. ${doing(s, o)}</small>${meter(o.stamina / 100, o.stamina < 25 ? 'red' : 'green', `Stamina ${Math.round(o.stamina)}`)}</span>`, { a: o.id, cls: `card${o.squad ? ' cap' : ''}` }))}</div>
       ${when(!list.length, () => '<p class="hint">No captains yet. Open somebody with a name and give them a squad.</p>')}
       ${when(list.length > v.shown, () => button('more', `Show more (${list.length - v.shown} left)`))}`}`;
+}
+
+/** Newcomers who found every name taken. */
+function waitingList({ s, v, ...rest }: Page): string {
+  if (!s.waiting.length) return '';
+  const p = { s, v, ...rest };
+  const aside = named(s).length >= nameRoom(s) ? stepsAside(s) : null;
+  const queue = [...s.waiting].sort((a, b) => worth(b) - worth(a));
+  return `<h3>Waiting at the gate: ${queue.length}</h3>
+    <p class="hint">${aside === null ? 'There is room, so let them in.' : aside ? `Every name is taken. ${esc(aside.name)}, level ${aside.level}, would give theirs up and stay as one of the common folk.` : 'Only heroes and captains have names here. Take somebody off their squad to make room.'} Newcomers wait as long as it takes.</p>
+    <div class="cards">${each(queue.slice(0, v.allWaiting ? queue.length : 4), (o) => button('letIn', `<span class="pic">${face(p, o, 1.5)}</span><span class="txt"><b>${v.sure === `letIn${o.id}` && aside ? `Tap again: ${esc(aside.name)} gives up their name` : esc(o.name)}</b><small>Level ${o.level}, from ${esc(o.from ?? 'far away')}. ${(Object.keys(STAT_NAMES) as StatId[]).map((k) => `${STAT_NAMES[k]} ${o.stats[k]}`).join(', ')}.</small></span>`, { a: o.id, cls: 'card', off: aside === undefined ? 'Take somebody off their squad first.' : null }))}</div>
+    ${when(queue.length > 4, () => button('allWaiting', v.allWaiting ? 'Show fewer' : `Show all ${queue.length}`))}
+    <h3>Living here</h3>`;
 }
 
 /** The common folk, gathered by what they do. */
@@ -194,5 +207,6 @@ export function villagerPanel(p: Page): string {
 
     <h3>Gifts <small>three of anything; ${many(o.gifts, 'gift')} so far</small></h3>
     <div class="chips">${each(gifts, (g) => button('gift', `${good(g)}<small>${giftLine(g)}</small>`, { a: o.id, b: g, cls: 'chip', label: `Give three ${g}` }))}</div>
+    ${when(!o.hero && !o.calling, () => `<h3>A quiet life</h3><p class="hint">Give up their name and stay as one of the common folk, at the same post. That frees a place for somebody who waits.</p>${button('retire', p.v.sure === `retire${o.id}` ? `Tap again: ${esc(o.name)} gives up their name` : 'Give up their name', { a: o.id, off: retireProblem(s, o.id) })}`)}
     ${when(!o.hero, () => `<h3>Moving on</h3><p class="hint">Say goodbye to make room for somebody else. Their gear goes back to the store.</p>${button('farewell', p.v.sure === `farewell${o.id}` ? `Tap again: ${esc(called(o))} will leave for good` : 'Say goodbye', { a: o.id, off: farewellProblem(s, o.id) })}`)}`;
 }

@@ -560,6 +560,8 @@ export interface GameState {
   auto: AutoPlan;
   /** The player chose to keep a village larger than today's rules allow. */
   asIs: boolean;
+  /** People with names who came when every name was taken. They wait as long as it takes. */
+  waiting: Villager[];
   /** The highest rank whose fame has already brought somebody. */
   famed: number;
 }

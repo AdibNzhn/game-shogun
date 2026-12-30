@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinNamed, nameRoom } from '../src/game/arrivals';
+import { joinNamed, letIn, nameRoom, retire, stepsAside, worth } from '../src/game/arrivals';
 import { called, CALLINGS, callingAt, COMMON_LEVEL, named } from '../src/game/callings';
 import { settleBattle } from '../src/game/campaign';
 import { assign, assignBest, build, demolish, facesLeft, moveBuilding, setSquad, trainCaptain, turnBuilding, welcomeSettler } from '../src/game/commands';
@@ -101,8 +101,58 @@ describe('people with names', () => {
     for (let i = 0; i < 20; i++) s.buildings.push(newBuilding(900 + i, 'house', 10 + i * 2, 10));
     const lines = Array.from({ length: 6 }, () => joinNamed(s, 'the road', 1, 0.5));
     expect(named(s)).toHaveLength(nameRoom(s));
-    expect(lines.at(-1)).toContain('no room for another name');
+    expect(lines.at(-1)).toContain('waits at the gate');
+    expect(s.waiting).toHaveLength(3);
     expect(s.villagers.length).toBeLessThanOrEqual(roomFor(s));
+  });
+
+  it('wait when every name is taken, and take over from the plainest', () => {
+    const s = draftOf(newGame(5));
+    for (let i = 0; i < 5; i++) joinNamed(s, 'the road', 5, 0.5);
+    const [who, other] = s.waiting;
+    expect(s.waiting).toHaveLength(2);
+    expect(new Set([...s.villagers.filter((v) => !v.calling), ...s.waiting].map((v) => v.name)).size).toBe(8);
+    const out = stepsAside(s)!;
+    out.gear.weapon = 'ashSpear';
+    out.workId = null;
+    expect(named(s).every((v) => worth(v) >= worth(out))).toBe(true);
+    const before = s.villagers.length;
+    const t = ok(letIn(s, who.id));
+    expect(t.villagers).toHaveLength(before + 1);
+    expect(named(t)).toHaveLength(nameRoom(t));
+    expect(t.villagers.find((v) => v.name === who.name)).toMatchObject({ level: who.level, stats: who.stats, from: 'the road', calling: null });
+    expect(t.villagers.find((v) => v.id === out.id)).toMatchObject({ calling: 'porter', name: 'Porter' });
+    expect(t.gear.ashSpear).toBe(1);
+    expect(t.waiting.map((v) => v.id)).toEqual([other.id]);
+    expect(deserialise(serialise(t)).waiting[0]).toMatchObject({ name: other.name, level: other.level, stats: other.stats, traits: other.traits, from: 'the road' });
+    for (const v of s.villagers) v.squad = !v.calling;
+    expect(letIn(s, who.id).ok).toBe(false);
+  });
+
+  it('can give up a name, unless they lead', () => {
+    const s = newGame(5);
+    const [a, b] = s.villagers;
+    b.squad = true;
+    expect(retire(s, b.id).ok).toBe(false);
+    expect(retire(s, s.villagers[3].id).ok).toBe(false);
+    expect(named(ok(retire(s, a.id)))).toHaveLength(2);
+  });
+
+  it('come back to saves that once turned them away', () => {
+    const s = { ...newGame(5), renown: 700, beaten: { boars: 1 } };
+    s.provinces.sagiri.owned = true;
+    s.provinces.tobikuma.owned = true;
+    s.villagers[0].from = 'Reedmere';
+    const raw = JSON.parse(serialise(s));
+    delete raw.waiting;
+    const back = deserialise(JSON.stringify(raw));
+    const from = back.waiting.map((v) => v.from);
+    expect(from).toContain('Fernhollow');
+    expect(from).not.toContain('Reedmere');
+    expect(from.filter((f) => f === 'far away')).toHaveLength(3);
+    expect(new Set([...back.villagers, ...back.waiting].map((v) => v.id)).size).toBe(back.villagers.length + back.waiting.length);
+    expect(back.nextId).toBeGreaterThan(Math.max(...back.waiting.map((v) => v.id)));
+    expect(deserialise(serialise(back)).waiting).toHaveLength(back.waiting.length);
   });
 
   it('come with a province that is won', () => {
@@ -124,11 +174,11 @@ describe('people with names', () => {
     delete raw.famed;
     const back = deserialise(JSON.stringify(raw));
     expect(back.villagers).toHaveLength(85);
-    expect(named(back)).toHaveLength(40);
+    expect(named(back)).toHaveLength(50);
     expect(back.villagers[70]).toMatchObject({ calling: null, name: s.villagers[70].name });
     const levels = named(back).filter((v) => !v.squad).map((v) => v.level);
     expect(Math.min(...levels)).toBeGreaterThanOrEqual(Math.max(...back.villagers.filter((v) => v.calling).map((v) => v.level)) - 1);
-    expect(named(deserialise(serialise(back)))).toHaveLength(40);
+    expect(named(deserialise(serialise(back)))).toHaveLength(50);
   });
 });
 

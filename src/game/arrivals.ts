@@ -1,10 +1,11 @@
 /** People with names who come to live here: from provinces won, foes beaten and a growing reputation. */
-import { asCommon, called, named } from './callings';
-import { BUILDINGS, RANKS } from './data';
+import { asCommon, called, named, retrain } from './callings';
+import { CHALLENGES } from './challenges';
+import { BUILDINGS, CLAN_IDS, CLANS, RANKS } from './data';
 import { rand, randInt } from './rng';
 import { rankOf, roomFor } from './rules';
-import { newVillager } from './state';
-import type { GameState, StatId, Villager } from './types';
+import { draftOf, newVillager } from './state';
+import type { ChallengeId, GameState, Result, StatId, Villager } from './types';
 import { layoutOf, tileX, tileY } from './world';
 
 export const nameRoom = (s: GameState): number => RANKS[rankOf(s.renown)].names;
@@ -51,24 +52,95 @@ const BENTS: Record<Bent, { say: string; main: StatId; second: StatId }> = {
   farmhand: { say: 'as strong as an ox', main: 'might', second: 'craft' },
 };
 
-/**
- * Somebody with a name asks to join, with strengths of their own.
- * Returns a line for the player. Nobody comes when the village has all the names it has room for.
- */
-export function joinNamed(s: GameState, from: string, level: number, martial: number): string {
-  if (named(s).length >= nameRoom(s) || !canMoveIn(s)) {
-    return `Somebody from ${from} would have joined you, but there is no room for another name here (${named(s).length} of ${nameRoom(s)}).`;
-  }
+/** Somebody new with a name and strengths of their own, not yet living here. Edits only the dice and ids of the draft. */
+function stranger(s: GameState, from: string, level: number, martial: number): { who: Villager; say: string } {
   const bent: Bent = rand(s) < martial ? (rand(s) < 0.7 ? 'fighter' : 'runner') : (['scholar', 'maker', 'farmhand', 'runner'] as const)[randInt(s, 0, 3)];
   const { main, second, say } = BENTS[bent];
   const at = Math.max(1, Math.min(30, Math.round(level)));
-  const { who, left } = moveIn(s, (v) => {
-    const stats = { ...v.stats };
-    stats[main] += 4 + randInt(s, 0, 4) + Math.floor((at - 1) * 1.2);
-    stats[second] += 2 + randInt(s, 0, 3) + Math.floor((at - 1) * 0.5);
-    return { ...v, stats, level: at, from };
-  });
+  const v = newVillager(s, -1, 0, 0);
+  v.stats[main] += 4 + randInt(s, 0, 4) + Math.floor((at - 1) * 1.2);
+  v.stats[second] += 2 + randInt(s, 0, 3) + Math.floor((at - 1) * 0.5);
+  return { who: { ...v, level: at, from }, say };
+}
+
+const settle = (s: GameState, who: Villager): Villager | null =>
+  moveIn(s, ({ id, x, y, homeId }) => ({ ...who, stats: { ...who.stats }, gear: { ...who.gear }, deeds: { ...who.deeds }, id, x, y, homeId })).left;
+
+/**
+ * Somebody with a name asks to join. Returns a line for the player.
+ * When every name is taken they wait at the gate until one is free.
+ */
+export function joinNamed(s: GameState, from: string, level: number, martial: number): string {
+  const { who, say } = stranger(s, from, level, martial);
+  if (named(s).length >= nameRoom(s) || !canMoveIn(s)) {
+    s.waiting.push(who);
+    return `${who.name} from ${from}, ${say}, waits at the gate. Every name here is taken, so open People to let them in.`;
+  }
+  const left = settle(s, who);
   return `${who.name} from ${from}, ${say}, joins you.${left ? ` ${called(left)} moves on to make room.` : ''}`;
+}
+
+/** How much somebody has to offer, all told. */
+export const worth = (v: Villager): number => v.stats.might + v.stats.agility + v.stats.wit + v.stats.craft;
+
+/** Who would give up their name for a newcomer: never a hero or a captain, and the plainest first. */
+export const stepsAside = (s: GameState): Villager | undefined =>
+  s.villagers.filter((v) => retireProblem(s, v.id) === null).sort((a, b) => worth(a) - worth(b) || a.id - b.id)[0];
+
+export function retireProblem(s: GameState, id: number): string | null {
+  const v = s.villagers.find((o) => o.id === id);
+  if (!v) return 'That villager is gone.';
+  if (v.calling) return 'They are one of the common folk already.';
+  if (v.hero) return 'Heroes keep their names.';
+  if (v.squad) return 'Captains keep their names. Take them off their squad first.';
+  if (v.task.kind === 'away') return 'They are away on a journey.';
+  return s.lesson !== null ? 'Not during the lessons.' : null;
+}
+
+/** Give up a name and live as one of the common folk, at the same post and level. `v` belongs to a draft. */
+function toCommon(s: GameState, v: Villager): void {
+  for (const g of Object.values(v.gear)) if (g) s.gear[g] = (s.gear[g] ?? 0) + 1;
+  Object.assign(v, { calling: 'porter', traits: [], from: null, gear: { weapon: null, armor: null, mount: null, pet: null } });
+  if (s.buildings.find((b) => b.id === v.workId)?.kind === 'dojo') v.workId = null;
+  retrain(s, v);
+}
+
+export function retire(state: GameState, id: number): Result {
+  const why = retireProblem(state, id);
+  if (why) return { ok: false, why };
+  const s = draftOf(state);
+  const v = s.villagers.find((o) => o.id === id) as Villager;
+  const { name } = v;
+  toCommon(s, v);
+  return { ok: true, state: s, text: `${name} is happy with a quiet life as a ${v.name.toLowerCase()}.` };
+}
+
+/** Let in somebody who waits. When every name is taken the plainest villager with one gives it up. */
+export function letIn(state: GameState, id: number): Result {
+  const who = state.waiting.find((v) => v.id === id);
+  if (!who) return { ok: false, why: 'They are not at the gate.' };
+  const s = draftOf(state);
+  let text = `${who.name} joins you.`;
+  if (named(s).length >= nameRoom(s)) {
+    const v = stepsAside(s);
+    if (!v) return { ok: false, why: 'Only heroes and captains have names here, and they keep them. Take somebody off their squad first.' };
+    const { name } = v;
+    toCommon(s, v);
+    text = `${who.name} joins you, and ${name} lives on as one of the common folk.`;
+  }
+  if (!canMoveIn(s)) return { ok: false, why: 'The village is full, and nobody can make way just now.' };
+  s.waiting = s.waiting.filter((v) => v.id !== id);
+  settle(s, who);
+  return { ok: true, state: s, text };
+}
+
+/** For older saves: whoever should have come from each victory and rank, and did not, now waits. `s` is a draft. */
+export function callBack(s: GameState): void {
+  const from = (place: string): number => s.villagers.filter((v) => v.from === place).length;
+  for (const id of CLAN_IDS) if (s.provinces[id].owned && !from(CLANS[id].province)) s.waiting.push(stranger(s, CLANS[id].province, CLANS[id].level * 0.6, 0.6).who);
+  const road = (Object.keys(CHALLENGES) as ChallengeId[]).filter((c) => s.beaten[c] && !CHALLENGES[c].hero).length;
+  for (let n = from('the road'); n < road; n++) s.waiting.push(stranger(s, 'the road', 8, 0.7).who);
+  for (let n = from('far away'); n < rankOf(s.renown); n++) s.waiting.push(stranger(s, 'far away', 4 + n * 3, 0.5).who);
 }
 
 /** One of the common folk, ready to carry. `s` is a draft. */

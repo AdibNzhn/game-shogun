@@ -246,8 +246,8 @@ export const RANKS: RankDef[] = [
   { name: 'Village', renown: 60, squads: 4, plots: 1, people: 25, names: 10 },
   { name: 'Post town', renown: 220, squads: 5, plots: 3, people: 45, names: 16 },
   { name: 'Market town', renown: 600, squads: 6, plots: 5, people: 70, names: 24 },
-  { name: 'Castle town', renown: 1400, squads: 7, plots: 7, people: 110, names: 32 },
-  { name: 'Great domain', renown: 3000, squads: 8, plots: 8, people: 150, names: 40 },
+  { name: 'Castle town', renown: 1400, squads: 7, plots: 7, people: 110, names: 34 },
+  { name: 'Great domain', renown: 3000, squads: 8, plots: 8, people: 150, names: 50 },
 ];
 /** Coins for the first, second … extra plot. */
 export const PLOT_COSTS = [400, 900, 1600, 2600, 4000, 6000, 9000, 13000];

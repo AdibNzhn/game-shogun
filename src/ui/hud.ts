@@ -8,6 +8,8 @@ import { outgrown, refitLoss } from '../game/refit';
 import { spareHands } from '../game/steward';
 import { bedCount, dayOfSeason, mealsInStock, rankOf, roomFor, seasonOf, yearOf } from '../game/rules';
 import type { GameState } from '../game/types';
+import { nameRoom } from '../game/arrivals';
+import { named } from '../game/callings';
 import { crest, visitorCard } from './clansPanel';
 import { weatherIcon } from './scoutUi';
 import { button, each, esc, icon, many, meter, num, price, when } from './html';
@@ -40,7 +42,7 @@ const DOCK: [PanelId, IconId, string][] = [['build', 'hammer', 'Build'], ['peopl
 export function dock(s: GameState, v: View, studyReady: boolean): string {
   const free = spareHands(s);
   const badge: Partial<Record<PanelId, string>> = {
-    people: free ? String(free) : '',
+    people: free ? String(free) : s.waiting.length && named(s).length < nameRoom(s) ? '!' : '',
     trade: s.caravan || s.requests.some((r) => s.stock[r.good] >= r.qty) ? '!' : '',
     study: studyReady ? '!' : '',
     clans: s.raid || s.challenge ? '!' : '',

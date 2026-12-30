@@ -3,6 +3,7 @@ import {
   BUILDINGS, CLAN_COLOURS, CLAN_IDS, CLANS, CROPS, EXPEDITIONS, FAMILY_NAMES, FORMATIONS, GEAR, GIVEN_NAMES, GOOD_IDS, GOODS, RANKS, RECIPES, TECHS, TRAIT_IDS, TRAITS,
 } from './data';
 import { CHALLENGE_IDS, CHALLENGES } from './challenges';
+import { callBack } from './arrivals';
 import { asCommon, CALLINGS, retrain } from './callings';
 import { HEROES } from './heroes';
 import { rankOf } from './rules';
@@ -23,7 +24,7 @@ export function newBuilding(id: number, kind: BuildingId, x: number, y: number):
 }
 
 export function newVillager(state: GameState, homeId: number, x: number, y: number, skilled = 0): Villager {
-  const taken = new Set(state.villagers.map((v) => v.name));
+  const taken = new Set([...state.villagers, ...state.waiting].map((v) => v.name));
   const free = GIVEN_NAMES.filter((n) => !taken.has(n));
   let name = pick(state, free.length ? free : GIVEN_NAMES);
   // Once the short names run out people go by both, and only a crowd needs numbers.
@@ -72,7 +73,7 @@ export function newGame(seed: number, clanName = 'Hinata', clanColour = CLAN_COL
     challenge: null, beaten: {}, visitor: null, lesson: null,
     settings: { sfx: true, music: false, sheetArt: true, autoSkills: false },
     auto: { on: false, reserve: 100, work: true, captains: true, settle: true, trade: true, study: true, build: true, upgrade: true, land: true, trips: true, festival: true, raids: false },
-    asIs: false, famed: 0,
+    asIs: false, famed: 0, waiting: [],
   };
   const manor = newBuilding(state.nextId++, 'manor', 38, 40);
   const house = newBuilding(state.nextId++, 'house', 35, 40);
@@ -119,6 +120,7 @@ export function draftOf(state: GameState): GameState {
     travellers: state.travellers.map((t) => ({ ...t })),
     techs: state.techs.slice(),
     gear: { ...state.gear },
+    waiting: state.waiting.slice(),
     requests: state.requests.slice(),
     caravan: state.caravan && { ...state.caravan, offers: state.caravan.offers.map((o) => ({ ...o })) },
     expeditions: state.expeditions.slice(),
@@ -250,7 +252,7 @@ export function deserialise(text: string): GameState {
 
   const blank = fresh.villagers[0];
   const slots: GearSlot[] = ['weapon', 'armor', 'mount', 'pet'];
-  state.villagers = list(raw.villagers).map((v) => {
+  const person = (v: RawSave): Villager => {
     const made = overlay(blank, v);
     const gear = isObject(v.gear) ? v.gear : {};
     const stats = isObject(v.stats) ? v.stats : {};
@@ -278,7 +280,9 @@ export function deserialise(text: string): GameState {
       y: Math.min(WORLD - 1, Math.max(0, made.y)),
       task: away ? { kind: 'away' as const } : { kind: 'idle' as const, wait: 0 },
     };
-  });
+  };
+  state.villagers = list(raw.villagers).map(person);
+  state.waiting = list(raw.waiting).map(person);
   if (!state.villagers.length) throw new Error('This save has no villagers.');
   // Buildings once had room for more workers. The longest serving keep their posts.
   const crews = new Map<number, number>();
@@ -335,7 +339,9 @@ export function deserialise(text: string): GameState {
     year: num(r.year, 1), coins: num(r.coins, 0), renown: num(r.renown, 0), villagers: num(r.villagers, 0), provinces: num(r.provinces, 0), score: num(r.score, 0),
   }));
   if (!(state.formation in FORMATIONS)) state.formation = 'arrowhead';
-  state.nextId = Math.max(state.nextId, 1, ...state.buildings.map((b) => b.id + 1), ...state.villagers.map((v) => v.id + 1));
+  state.nextId = Math.max(state.nextId, 1, ...state.buildings.map((b) => b.id + 1), ...state.villagers.map((v) => v.id + 1), ...state.waiting.map((v) => v.id + 1));
+  // Newcomers were once turned away for good when every name was taken. They have come back.
+  if (raw.waiting === undefined && state.lesson === null) callBack(state);
   return state;
 }
 

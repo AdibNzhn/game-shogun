@@ -3,7 +3,8 @@
  * It only ever uses the player's own commands, so it pays every price and obeys every rule,
  * and it never pulls anything down, changes gear or spends below the coins it was told to keep.
  */
-import { atPost, called } from './callings';
+import { letIn, nameRoom, worth } from './arrivals';
+import { atPost, called, named } from './callings';
 import * as command from './commands';
 import type { Price } from './commands';
 import { maxSquads, payRaiders } from './campaign';
@@ -85,6 +86,8 @@ const JOBS: Record<AutoJob, (d: Desk) => void> = {
     });
   },
   settle(d) {
+    const next = named(d.s).length < nameRoom(d.s) && [...d.s.waiting].sort((a, b) => worth(b) - worth(a))[0];
+    if (next && d.do(letIn(d.s, next.id), `${next.name} came in from the gate.`)) return;
     if (command.settlerProblem(d.s) || daysOfFood(d.s) < 1.6 || d.purse < command.settlerCost(d.s) * 1.3) return;
     const r = command.welcomeSettler(d.s);
     if (r.ok) d.do(r, r.text);

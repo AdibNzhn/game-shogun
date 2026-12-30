@@ -7,6 +7,8 @@ import type { SfxName } from '../audio/sfx';
 import {
   BATTLE_STEP, beginFight, DEPLOY_X, deployBattle, FIELD_D, orderAttack, orderFormation, orderMove, orderStance, release, retreat, stepBattle, takeLead, useSkill,
 } from '../game/battleSim';
+import { letIn, nameRoom, retire } from '../game/arrivals';
+import { named } from '../game/callings';
 import { joinHero, welcomeVisitor } from '../game/challenges';
 import { askPledge, askTruce, battleFor, demandTribute, forecast, isAlly, landOf, musterable, payRaiders, sendGift, settleBattle } from '../game/campaign';
 import {
@@ -450,6 +452,9 @@ export class App {
 
       case 'farewell': if (this.sure(`farewell${id}`) && this.run(farewell(s, [id]), 'gate')) { if (view.trail.length) this.back(); else this.open('people'); } break;
       case 'thinOut': if (this.sure('thinOut')) this.run(farewell(s, crowd(s)), 'gate'); break;
+      case 'allWaiting': view.allWaiting = !view.allWaiting; break;
+      case 'letIn': if (named(s).length < nameRoom(s) || this.sure(`letIn${id}`)) this.run(letIn(s, id), 'bell'); break;
+      case 'retire': if (this.sure(`retire${id}`)) this.run(retire(s, id), 'page'); break;
       case 'settle': this.run(welcomeSettler(s), 'bell'); break;
       case 'makeGear': this.run(makeGear(s, a), 'clash'); break;
       case 'slot': view.slot = view.slot === a ? null : (a as GearSlot); break;
