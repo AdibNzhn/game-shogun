@@ -4,7 +4,7 @@ import type { Drawn } from './proceduralBuildings';
 import { hex, Pixels, shade } from './pixels';
 import type { RGB } from './pixels';
 
-export type Hat = 'none' | 'straw' | 'bun' | 'band' | 'court' | 'hood' | 'tanjak';
+export type Hat = 'none' | 'straw' | 'bun' | 'band' | 'court' | 'hood' | 'tanjak' | 'sanggul' | 'hornbill' | 'dastar';
 export type Pose = 'stand' | 'stepA' | 'stepB' | 'work';
 
 export interface WalkerLook {
@@ -78,9 +78,41 @@ export function drawWalker(l: WalkerLook, seated = false): Drawn {
       px.rect(x + 1, y + 3, 10, 1, THREAD);
       for (let j = 0; j < 4; j++) px.rect(x + 1 - (j >> 1), y - j, 8 - j * 2, 1, shade(robe, 1.15));
       break;
+    // A bun pinned with jasmine.
+    case 'sanggul':
+      px.rect(x - 1, y + 3, 4, 5, hair);
+      px.rect(x, y + 2, 2, 2, hex('#fffaf0'));
+      px.rect(x + 2, y + 1, 1, 1, THREAD);
+      break;
+    // The Iban cap of woven cane, with hornbill feathers standing up behind.
+    case 'hornbill':
+      px.rect(x + 1, y + 1, 9, 3, hex('#b98d4c'));
+      px.rect(x + 1, y + 3, 9, 1, hex('#a8322c'));
+      for (const [dx, tall] of [[1, 7], [3, 9], [5, 6]]) {
+        px.rect(x + dx, y + 1 - tall, 1, tall, hex('#f4f1e6'));
+        px.rect(x + dx, y + 3 - tall, 1, 2, INK);
+      }
+      break;
+    // The bright folded headcloth of Sabah, with a stiff peak in front.
+    case 'dastar':
+      px.rect(x + 1, y + 1, 10, 3, hex('#a8322c'));
+      px.rect(x + 1, y + 2, 10, 1, THREAD);
+      for (let j = 0; j < 4; j++) px.rect(x + 6 + (j >> 1), y - j, 4 - j, 1, j % 2 ? hex('#2f6d8a') : THREAD);
+      break;
     case 'none': break;
   }
-  if (l.hat === 'tanjak') {
+  if (l.hat === 'hornbill') {
+    // A woven red cloth hanging at the front, and beads.
+    px.rect(x + 1, y + 17, 10, 2, hex('#a8322c'));
+    px.rect(x + 5, y + 19, 4, 6, hex('#a8322c'));
+    for (let j = 0; j < 6; j += 2) px.rect(x + 6, y + 19 + j, 2, 1, hex('#f0dfb4'));
+    px.rect(x + 5, y + 10, 4, 1, THREAD);
+  } else if (l.hat === 'dastar') {
+    px.rect(x + 1, y + 17, 10, 2, hex('#2b2430'));
+    for (let i = 0; i < 10; i += 3) px.rect(x + 1 + i, y + 17, 2, 1, hex('#c8452f'));
+    px.rect(x + 1, y + 23, 10, 1, THREAD);
+  }
+  if (l.hat === 'tanjak' || l.hat === 'sanggul') {
     // Songket at the waist.
     for (let j = 0; j < 5; j++) for (let i = 0; i < 10; i++) px.set(x + 1 + i, y + 18 + j, (i + j) % 3 === 0 && (i - j + 9) % 3 === 0 ? THREAD : shade(hex('#6e2138'), i < 3 ? 1.3 : i > 7 ? 0.75 : 1));
     px.rect(x + 1, y + 17, 10, 1, THREAD);

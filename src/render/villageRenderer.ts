@@ -8,17 +8,18 @@
 import { saddleHeight } from './proceduralMounts';
 import { CALLINGS } from '../game/callings';
 import { BUILDINGS } from '../game/data';
-import { HEROES, originOf } from '../game/heroes';
+import { folkOf, HEROES } from '../game/heroes';
 import { hash2 } from '../game/rng';
 import { darkness, seasonOf } from '../game/rules';
 import { siteProblem } from '../game/commands';
-import type { Building, BuildingId, GameState, GoodId, Layout, SeasonId, SimEvent, Traveller, Villager, WeatherId } from '../game/types';
+import type { Building, BuildingId, Folk, GameState, GoodId, Layout, SeasonId, SimEvent, Traveller, Villager, WeatherId } from '../game/types';
 import { TRAVELLERS, GEAR } from '../game/data';
 import { Ground, inWorld, isRock, isTree, layoutOf, Overlay, PLOT, plotOf, PLOTS_ACROSS, sizeOf, tileAt, tileX, tileY, WORLD } from '../game/world';
 import { iconImage } from './icons';
 import { grain, hex, mix, Pixels, shade, TILE_H, TILE_W } from './pixels';
 import type { RGB } from './pixels';
 import { looksOf } from './proceduralFolk';
+import type { Hat } from './proceduralFolk';
 import type { Pose, WalkerLook } from './proceduralFolk';
 import type { Sprite, SpriteAtlas } from './spriteAtlas';
 
@@ -870,15 +871,18 @@ export const cropStage = (b: Building): number => {
   return waiting >= 36 ? 3 : b.progress < 0.18 ? 0 : b.progress < 0.45 ? 1 : b.progress < 0.76 ? 2 : 3;
 };
 
+const HEADWEAR: Record<Folk, Hat> = { melayu: 'tanjak', iban: 'hornbill', sabah: 'dastar' };
+
 export function villagerLook(v: Villager, pose: Pose): WalkerLook {
   const own = looksOf(v.look);
   const l = v.calling ? { ...own, robe: CALLINGS[v.calling].robe, hat: CALLINGS[v.calling].hat } : own;
   const armour = v.gear.armor ? GEAR[v.gear.armor].tint : undefined;
   const stealthy = v.gear.weapon !== null && GEAR[v.gear.weapon].unit === 'ninja';
   const home = v.hero ? HEROES[v.hero] : null;
-  const abroad = originOf(v) === 'melayu';
+  const folk = folkOf(v);
+  const abroad = folk !== 'isles';
   return {
-    ...l, robe: abroad ? home?.robe ?? l.robe : armour ?? l.robe, hat: abroad ? 'tanjak' : stealthy ? 'hood' : l.hat, pose,
+    ...l, robe: abroad ? home?.robe ?? l.robe : armour ?? l.robe, hat: v.hero === 'siti' ? 'sanggul' : folk !== 'isles' ? HEADWEAR[folk] : stealthy ? 'hood' : l.hat, pose,
     load: v.task.kind === 'deliver' ? LOAD[v.task.good] : null,
     sword: v.gear.weapon !== null && GEAR[v.gear.weapon].unit === 'samurai',
   };

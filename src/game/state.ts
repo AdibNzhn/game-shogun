@@ -74,7 +74,7 @@ export function newGame(seed: number, clanName = 'Hinata', clanColour = CLAN_COL
     challenge: null, beaten: {}, visitor: null, lesson: null,
     settings: { sfx: true, music: false, sheetArt: true, autoSkills: false },
     auto: { on: false, reserve: 100, work: true, captains: true, settle: true, trade: true, study: true, build: true, upgrade: true, land: true, trips: true, festival: true, raids: false },
-    asIs: false, famed: 0, waiting: [], atlas: 1,
+    asIs: false, famed: 0, waiting: [], atlas: 2,
   };
   const manor = newBuilding(state.nextId++, 'manor', 38, 40);
   const house = newBuilding(state.nextId++, 'house', 35, 40);
@@ -344,8 +344,14 @@ export function deserialise(text: string): GameState {
   state.nextId = Math.max(state.nextId, 1, ...state.buildings.map((b) => b.id + 1), ...state.villagers.map((v) => v.id + 1), ...state.waiting.map((v) => v.id + 1));
   // Newcomers were once turned away for good when every name was taken. They have come back.
   if (raw.waiting === undefined && state.lesson === null) callBack(state);
-  if (raw.atlas === undefined && state.lesson === null) callLeaders(state);
-  state.atlas = 1;
+  const edition = num(raw.atlas, 0);
+  if (edition < 1 && state.lesson === null) callLeaders(state);
+  if (edition < 2) {
+    // Kelantan and Sabah have somebody and something else to offer since the other states were drawn.
+    if (!state.villagers.some((v) => v.hero === 'siti')) state.provinces.padangSeroja.sent = false;
+    for (const v of state.villagers) if (v.hero === 'waja' && v.gear.weapon === 'keris') v.gear.weapon = 'barong';
+  }
+  state.atlas = 2;
   return state;
 }
 

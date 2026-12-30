@@ -1,5 +1,6 @@
 /** The encyclopedia and the settings page. */
-import { BUILDING_IDS, BUILDINGS, CLAN_COLOURS, CLANS, COMBOS, CROP_IDS, CROPS, FINAL_YEAR, FORMATION_IDS, FORMATIONS, GEAR, GEAR_IDS, GOOD_IDS, GOODS, MELAYU_IDS, MELAYU_UNITS, RANKS, RECIPE_IDS, RECIPES, SKILLS, TERRAINS, TRAVELLER_KINDS, TRAVELLERS, UNIT_CLASSES, UNITS, WEATHER_IDS, WEATHERS } from '../game/data';
+import { BUILDING_IDS, BUILDINGS, CLAN_COLOURS, CLANS, COMBOS, CROP_IDS, CROPS, farUnit, FINAL_YEAR, FOLKS, FORMATION_IDS, FORMATIONS, GEAR, GEAR_IDS, GOOD_IDS, GOODS, keys, MELAYU_IDS, RANKS, RECIPE_IDS, RECIPES, ridesElephants, SKILLS, TERRAINS, TRAVELLER_KINDS, TRAVELLERS, UNIT_CLASSES, UNITS, WEATHER_IDS, WEATHERS } from '../game/data';
+import { ROYAL_FRIENDS } from '../game/campaign';
 import { effectText } from './scoutUi';
 import { CHALLENGE_IDS, CHALLENGES } from '../game/challenges';
 import { outgrown } from '../game/refit';
@@ -28,7 +29,7 @@ const guide = (): string => `
   <h3>A small village</h3><p>Your standing decides how many people live here: ${RANKS.map((r) => `${r.people} in a ${r.name.toLowerCase()}`).join(', ')}. Every farmhouse is a home for one, and a finer house gives better rest. A few of them have names, strengths of their own, and can lead squads: up to ${RANKS.map((r) => r.names).join(', ')} as you rise. The leader of every province you win comes to live with you. Others come after you beat a troublemaker, or because your fame grows. The rest are common folk. A farmer farms, a porter carries, and each is good at that one thing. When the village is full a porter makes way for somebody with a name. When every name is taken newcomers wait at the gate for as long as you like: open People to let one in, and the plainest villager with a name becomes one of the common folk. With few hands, improve buildings rather than putting up more, and keep about a quarter of your people free to carry.</p>
   <h3>Winter</h3><p>Rice, soybeans and tea barely grow in the snow. Lay in rice during autumn, or plant buckwheat.</p>
   <h3>War</h3><p>Any villager can lead a squad; the weapon decides which kind. Spears stop cavalry, cavalry catches archers and gunners, swords cut down spears. Gifts and truces keep neighbours from raiding.</p>
-  <h3>Tanah Melayu</h3><p>The Clans panel has a second map: five houses across the sea, far stronger than anyone at home. You may attack any of them on any day, and losing costs little but tired captains. Or be their friend: they receive envoys from a market town, their gifts are dear, and at relation 60 each house sends you one of its finest people. The royal city grows stronger for every house you have neither beaten nor befriended.</p>
+  <h3>Tanah Melayu</h3><p>The Clans panel has a second map: eleven states across the sea, far stronger than anyone at home. You may attack any of them on any day, and losing costs little but tired captains. Or be their friend: they receive envoys from a market town, their gifts are dear, and at relation 60 each state sends you one of its finest people. Melaka is stronger for every state you have neither beaten nor befriended, and receives friends once you have settled with ${ROYAL_FRIENDS} of the others.</p>
   <h3>History</h3><p>The provinces and their leaders are real, and so are the coasts on the map. The rest is play: these people did not all live at one time, their levels say nothing about who was greater, and the village, the other heroes and the challengers are invented. The coasts come from Natural Earth, which is free for everyone to use.</p>
   <h3>The long view</h3><p>The chronicle is judged at the end of year ${FINAL_YEAR}, but the village goes on. Unite every province to open the next cycle, where rivals are stronger and your two best villagers come with you.</p>
   <h3>Keys</h3><p>Arrow keys or WASD move the view, plus and minus zoom, Space pauses, 1 to 3 set the speed, R turns a building to face the other way, Escape puts the tool away.</p>
@@ -50,11 +51,11 @@ const war = ({ s, art }: Page): string => `<h3>Soldiers</h3><ul class="rows">${e
   const beats = Object.entries(UNITS[u].beats).map(([k, n]) => `${UNITS[k as keyof typeof UNITS].name.toLowerCase()} (+${Math.round(((n as number) - 1) * 100)}%)`);
   return `<li><span class="with">${picture(art, `u:${u}:${s.clanColour}`, art.unit(u, s.clanColour, 0), 1)}<span><b>${esc(UNITS[u].name)}</b><small>Strong against ${esc(beats.join(' and '))}. ${esc(SKILLS[UNITS[u].skill].name)}: ${esc(SKILLS[UNITS[u].skill].note)}</small></span></span></li>`;
 })}</ul>
-  <h3>Soldiers of Tanah Melayu</h3><ul class="rows">${each(UNIT_CLASSES, (u) => {
-  const m = MELAYU_UNITS[u as keyof typeof MELAYU_UNITS];
-  const dress = u === 'cavalry' ? 'gajah' : 'melayu';
+  ${each(keys(FOLKS), (folk) => `<h3>Soldiers of ${FOLKS[folk]}</h3><ul class="rows">${each(UNIT_CLASSES.filter((u) => folk === 'melayu' || CLANS[MELAYU_IDS.find((c) => CLANS[c].folk === folk) as string].army.includes(u)), (u) => {
+  const m = farUnit(folk, u as Exclude<typeof u, 'beast'>);
+  const dress = u === 'cavalry' && ridesElephants(folk) ? 'gajah' : folk;
   return `<li><span class="with">${picture(art, `u:${dress}:${u}:${s.clanColour}`, art.soldier(u, s.clanColour, 0, dress), dress === 'gajah' ? 0.62 : 1)}<span><b>${esc(m.name)}</b><small>${esc(m.note)} Fights as ${UNITS[u].name.toLowerCase()}, with the same strengths and weaknesses.</small></span></span></li>`;
-})}</ul><h3>Formations</h3><ul class="rows">${each(FORMATION_IDS, (f) => `<li><span><b>${esc(FORMATIONS[f].name)}</b><small>${esc(FORMATIONS[f].note)}</small></span><span>beats ${esc(FORMATIONS[FORMATIONS[f].beats].name.toLowerCase())}</span></li>`)}</ul>
+})}</ul>`)}<h3>Formations</h3><ul class="rows">${each(FORMATION_IDS, (f) => `<li><span><b>${esc(FORMATIONS[f].name)}</b><small>${esc(FORMATIONS[f].note)}</small></span><span>beats ${esc(FORMATIONS[FORMATIONS[f].beats].name.toLowerCase())}</span></li>`)}</ul>
   <h3>Weather</h3><ul class="rows">${each(WEATHER_IDS, (w) => `<li><span><b>${esc(WEATHERS[w].name)}</b><small>${esc(WEATHERS[w].note)} ${WEATHERS[w].effects.map(effectText).join(', ')}</small></span></li>`)}</ul>
   <h3>Ground</h3><ul class="rows">${each(Object.values(TERRAINS), (t) => `<li><span><b>${esc(t.name)}</b><small>${t.effects.map(effectText).join(', ')}</small></span></li>`)}</ul>
   <h3>Orders</h3><ul class="rows">
@@ -66,7 +67,7 @@ const war = ({ s, art }: Page): string => `<h3>Soldiers</h3><ul class="rows">${e
 
 const heroes = ({ s }: Page): string => {
   const mine = new Set(s.villagers.map((v) => v.hero));
-  return `<p>Heroes have one gift, which grows at levels ${TIER_LEVELS.slice(1).join(', ')}, and one flaw, which stays. Some come to the gate. Others join you once you have beaten them, and five live across the sea in Tanah Melayu.</p>
+  return `<p>Heroes have one gift, which grows at levels ${TIER_LEVELS.slice(1).join(', ')}, and one flaw, which stays. Some come to the gate. Others join you once you have beaten them, and eleven live across the sea in Tanah Melayu.</p>
   <ul class="rows">${each(HERO_IDS, (h) => {
     const from = CHALLENGE_IDS.find((c) => CHALLENGES[c].hero === h);
     const house = MELAYU_IDS.find((c) => CLANS[c].sends === h);

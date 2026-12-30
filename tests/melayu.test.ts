@@ -3,7 +3,7 @@ import { startBattle } from '../src/game/battleSim';
 import { askPledge, battleFor, defenders, demandTribute, envoyProblem, foeOf, forecast, giftWait, inReach, rollRaid, sendGift, settleBattle, threat } from '../src/game/campaign';
 import { progressOf, startDay } from '../src/game/dailyLife';
 import { CLANS, GEAR, GOALS, ISLE_IDS, MELAYU_IDS, NEIGHBOURS, ROYAL_CITY, UNIT_CLASSES } from '../src/game/data';
-import { HEROES, strangers } from '../src/game/heroes';
+import { folkOf, HEROES, HERO_IDS, strangers } from '../src/game/heroes';
 import { clansOf, ownedProvinces, united } from '../src/game/rules';
 import { scout } from '../src/game/scouting';
 import { deserialise, newGame, newGamePlus, serialise } from '../src/game/state';
@@ -15,8 +15,8 @@ const befriend = (s: GameState, clan: string): void => { s.provinces[clan].relat
 const conquest = (clan: string) => ({ kind: 'conquest' as const, clan });
 
 describe('Tanah Melayu', () => {
-  it('is a country of five houses joined to each other and to nobody at home', () => {
-    expect(MELAYU_IDS).toHaveLength(5);
+  it('is a country of eleven states joined to each other and to nobody at home', () => {
+    expect(MELAYU_IDS).toHaveLength(11);
     const seen = new Set([MELAYU_IDS[0]]);
     const queue = [MELAYU_IDS[0]];
     while (queue.length) for (const n of NEIGHBOURS[queue.pop() as string]) if (!seen.has(n)) { seen.add(n); queue.push(n); }
@@ -34,6 +34,40 @@ describe('Tanah Melayu', () => {
     for (const c of ISLE_IDS) s.provinces[c].owned = true;
     expect(united(s)).toBe(true);
     expect(ownedProvinces(s)).toBe(ISLE_IDS.length);
+  });
+
+  it('arms each people in its own way', () => {
+    const s = newGame(5);
+    const dresses = (c: string) => new Set(foeOf(s, conquest(c)).waves.flat().map((h) => dressOf(h)));
+    expect(dresses('kedah')).toEqual(new Set(['melayu', 'gajah']));
+    expect(dresses('bukitHalilintar')).toEqual(new Set(['sabah']));
+    expect(dresses('rimbaSakti')).toEqual(new Set(['iban']));
+    // Sharif Masahor led the Iban, and was no Iban himself.
+    const masahor = { ...s.villagers[0], from: 'Sarawak', name: 'Sharif Masahor' };
+    expect([folkOf(masahor), heroSpecOf(s, masahor).dress]).toEqual(['melayu', 'iban']);
+    for (const h of HERO_IDS) {
+      const folk = folkOf({ hero: h, from: '', name: '' });
+      if (folk === 'iban' || folk === 'sabah') expect(HEROES[h].brings?.weapon).not.toContain('keris');
+    }
+  });
+
+  it('sends a different person and treasure from every state', () => {
+    for (const key of ['sends', 'prize'] as const) expect(new Set(MELAYU_IDS.map((c) => CLANS[c][key])).size).toBe(MELAYU_IDS.length);
+  });
+
+  it('lets a save from before the eleven states catch up, once', () => {
+    const s = newGame(5);
+    befriend(s, 'padangSeroja');
+    s.provinces.padangSeroja.sent = true;
+    Object.assign(s.villagers[0], { hero: 'waja', name: HEROES.waja.name });
+    s.villagers[0].gear.weapon = 'keris';
+    const raw = JSON.parse(serialise(s));
+    raw.atlas = 1;
+    const back = deserialise(JSON.stringify(raw));
+    expect(back.villagers[0].gear.weapon).toBe('barong');
+    startDay(back, []);
+    expect([...back.villagers, ...back.waiting].filter((v) => v.hero === 'siti')).toHaveLength(1);
+    expect(deserialise(serialise(back)).provinces.padangSeroja.sent).toBe(true);
   });
 
   it('never snows there and never raids', () => {
@@ -57,18 +91,25 @@ describe('Tanah Melayu', () => {
   it('gathers round the royal city until the other houses are settled', () => {
     const s = newGame(5);
     const all = threat(s, ROYAL_CITY);
-    expect(defenders(s)).toHaveLength(4);
+    expect(defenders(s)).toHaveLength(10);
+    expect(all - CLANS[ROYAL_CITY].level).toBe(16);
     befriend(s, 'kualaBayu');
     s.provinces.rimbaSakti.owned = true;
-    expect(defenders(s)).toHaveLength(2);
+    expect(defenders(s)).toHaveLength(8);
     expect(threat(s, ROYAL_CITY)).toBeLessThan(all);
+    for (const c of MELAYU_IDS.slice(0, 7)) befriend(s, c);
+    s.provinces[ROYAL_CITY].relation = 0;
+    s.renown = 1e4;
+    expect(envoyProblem(s, ROYAL_CITY)).toBeNull();
+    for (const c of MELAYU_IDS) if (c !== ROYAL_CITY) befriend(s, c);
+    expect(threat(s, ROYAL_CITY)).toBe(CLANS[ROYAL_CITY].level);
   });
 
   it('answers gifts only from a town worth knowing, and sends one person once', () => {
     let s = { ...newGame(5), coins: 1e6 };
     expect(sendGift(s, 'kualaBayu').ok).toBe(false);
     s.renown = 700;
-    expect(envoyProblem(s, ROYAL_CITY)).toContain('other four');
+    expect(envoyProblem(s, ROYAL_CITY)).toContain('6 other states');
     let gifts = 0;
     while (s.provinces.kualaBayu.relation < 60) {
       const r = sendGift(s, 'kualaBayu');

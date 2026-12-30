@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hasLeader, joinLeader } from '../src/game/arrivals';
 import { COUNTIES, HOME_AT, OLD_PLACES, SHEET } from '../src/game/atlas';
 import { CLAN_IDS, CLANS, ISLE_IDS, LEADERS, MELAYU_IDS, NEIGHBOURS } from '../src/game/data';
-import { HEROES, originOf } from '../src/game/heroes';
+import { HEROES, folkOf } from '../src/game/heroes';
 import { deserialise, newGame, serialise } from '../src/game/state';
 import type { Land } from '../src/game/types';
 import { ATLAS } from '../src/render/atlasData';
@@ -63,7 +63,7 @@ describe('leaders', () => {
     expect(joinLeader(s, 'padangSeroja', 28)).toContain('Tok Janggut from Kelantan');
     const tok = s.villagers.find((v) => v.name === 'Tok Janggut');
     expect(tok?.level).toBe(28);
-    expect(tok && originOf(tok)).toBe('melayu');
+    expect(tok && folkOf(tok)).toBe('melayu');
     expect(joinLeader(s, 'padangSeroja', 28)).not.toContain('Tok Janggut');
   });
 
@@ -83,7 +83,9 @@ describe('leaders', () => {
   });
 
   it('remember every old place', () => {
-    expect(Object.values(OLD_PLACES).sort()).toEqual([...CLAN_IDS].sort());
-    expect(MELAYU_IDS.map((c) => CLANS[c].province)).toEqual(['Perak', 'Sarawak', 'Kelantan', 'Sabah', 'Melaka']);
+    // The six states added later never had an invented name.
+    const added = ['terengganu', 'negeriSembilan', 'selangor', 'kedah', 'pahang', 'johor'];
+    expect(Object.values(OLD_PLACES).sort()).toEqual(CLAN_IDS.filter((c) => !added.includes(c)).sort());
+    expect(MELAYU_IDS.map((c) => CLANS[c].province)).toEqual(['Perak', 'Sarawak', 'Kelantan', 'Sabah', 'Melaka', 'Terengganu', 'N. Sembilan', 'Selangor', 'Kedah', 'Pahang', 'Johor']);
   });
 });

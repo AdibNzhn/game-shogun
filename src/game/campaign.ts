@@ -1,6 +1,6 @@
 /** Provinces, diplomacy, raids, and turning a quarrel into a BattleSetup. */
 import { joinLeader } from './arrivals';
-import { BEASTS, BUILDINGS, CLANS, GEAR, ISLE_IDS, MELAYU_IDS, MELAYU_UNITS, MELAYU_WEATHER, NEIGHBOURS, RANKS, ROYAL_CITY, SEASON_WEATHER, WEATHER_IDS } from './data';
+import { BEASTS, BUILDINGS, CLANS, farUnit, GEAR, ISLE_IDS, MELAYU_IDS, MELAYU_WEATHER, NEIGHBOURS, RANKS, ROYAL_CITY, SEASON_WEATHER, WEATHER_IDS } from './data';
 import { challengeLevel, challengeReward, CHALLENGES } from './challenges';
 import { pick, pickWeighted, rand, randInt } from './rng';
 import { rankOf, seasonOf, settled } from './rules';
@@ -9,8 +9,10 @@ import type { Battle, BattleCause, BattleSetup, GameState, BeastId, ChallengeId,
 import { heroSpecOf, squadPower, techSum } from './villagers';
 
 const HARDER_EACH_CYCLE = 10;
-/** What each free house of Tanah Melayu adds to the royal city's strength. */
-export const HOUSE_AID = 4;
+/** What the states of Tanah Melayu add to Melaka's strength while none is settled, shared out among them. */
+const ROYAL_AID = 16;
+/** How many of the others must be settled before Melaka receives a friend. */
+export const ROYAL_FRIENDS = 6;
 /** Only a town of this rank is received as a friend across the sea. */
 const ENVOY_RANK = 3;
 
@@ -19,8 +21,10 @@ export const landOf = (clan: string): Land => CLANS[clan].land ?? 'isles';
 /** The houses that would still come running if the royal city were attacked. */
 export const defenders = (state: GameState): string[] => MELAYU_IDS.filter((c) => c !== ROYAL_CITY && !settled(state, c));
 
+export const royalAid = (state: GameState): number => Math.round((ROYAL_AID * defenders(state).length) / (MELAYU_IDS.length - 1));
+
 export const threat = (state: GameState, clan: string): number =>
-  Math.max(1, CLANS[clan].level + (state.cycle - 1) * HARDER_EACH_CYCLE - state.provinces[clan].weakened + (clan === ROYAL_CITY ? defenders(state).length * HOUSE_AID : 0));
+  Math.max(1, CLANS[clan].level + (state.cycle - 1) * HARDER_EACH_CYCLE - state.provinces[clan].weakened + (clan === ROYAL_CITY ? royalAid(state) : 0));
 
 /** A province can be marched on when it borders your land or a province you hold. Ships reach every shore of Tanah Melayu. */
 export const inReach = (state: GameState, clan: string): boolean =>
@@ -38,9 +42,9 @@ export const armyPower = (heroes: HeroSpec[]): number => heroes.reduce((n, h) =>
 
 // ---------------------------------------------------------------- enemy armies
 
-function captain(level: number, cls: UnitClass, name: string, boss: boolean, fewer = 0, beast: BeastId | null = null, land: Land = 'isles'): HeroSpec {
-  const elephants = land === 'melayu' && cls === 'cavalry';
-  const perks: Perks = land === 'melayu' && cls !== 'beast' ? { ...MELAYU_UNITS[cls].perks } : {};
+function captain(level: number, cls: UnitClass, name: string, boss: boolean, fewer = 0, beast: BeastId | null = null, dress: HeroSpec['dress'] = 'isles'): HeroSpec {
+  const elephants = dress === 'melayu' && cls === 'cavalry';
+  const perks: Perks = dress !== 'isles' && cls !== 'beast' ? { ...farUnit(dress, cls).perks } : {};
   if (elephants) Object.assign(perks, GEAR.gajah.perks);
   return {
     name, villagerId: null, cls, boss,
@@ -53,11 +57,11 @@ function captain(level: number, cls: UnitClass, name: string, boss: boolean, few
     antiCavalry: cls === 'militia' ? Math.min(0.8, 0.3 + level * 0.03) : 0,
     troops: Math.max(4, Math.min(48, 16 + level) - fewer * 3),
     armour: boss ? 'stormPlate' : level > 8 ? 'lacedArmour' : null,
-    mount: elephants ? 'gajah' : cls === 'cavalry' ? 'bayHorse' : null,
+    mount: elephants ? 'gajah' : cls === 'cavalry' ? (dress === 'sabah' ? 'kudaBajau' : 'bayHorse') : null,
     perks,
     beast,
     companion: null,
-    land,
+    dress,
   };
 }
 
@@ -67,12 +71,13 @@ export function enemyWaves(state: GameState, clan: string): HeroSpec[][] {
   const level = threat(state, clan);
   const stages = def.walls + 1;
   const waves: HeroSpec[][] = [];
+  const folk = def.land ? def.folk ?? 'melayu' : 'isles';
   for (let stage = 0; stage < stages; stage++) {
     const last = stage === stages - 1;
     // Garrisons are split between the walls, so a siege is long rather than hopeless.
     const share = stages === 1 ? def.army : def.army.filter((_, i) => last || i % 2 === stage % 2 || i === 0);
-    const wave = share.map((cls, i) => captain(level - (last ? 0 : 1), cls, `${def.name} captain`, false, stages > 1 && i > 2 ? 1 : 0, null, landOf(clan)));
-    if (last) wave[0] = captain(level, def.army[0], def.general, def.boss === true || landOf(clan) === 'melayu', 0, null, landOf(clan));
+    const wave = share.map((cls, i) => captain(level - (last ? 0 : 1), cls, `${def.name} captain`, false, stages > 1 && i > 2 ? 1 : 0, null, folk));
+    if (last) wave[0] = captain(level, def.army[0], def.general, def.boss === true || landOf(clan) === 'melayu', 0, null, folk);
     waves.push(wave);
   }
   return waves;
@@ -230,8 +235,8 @@ export function settleBattle(state: GameState, cause: BattleCause, battle: Battl
       spoils.lines.unshift(`${def.province} is yours and pays ${tributeFrom(cause.clan)} coins a day.`);
       // Nobody across the sea forgets who turned on a friend.
       const betrayed = abroad && isAlly(state, cause.clan);
-      for (const n of abroad ? MELAYU_IDS : NEIGHBOURS[cause.clan]) if (n !== 'home' && !s.provinces[n].owned) s.provinces[n].relation = Math.max(-100, s.provinces[n].relation - (betrayed ? 60 : 8));
-      if (betrayed) spoils.lines.push('They called you a friend. The other houses have heard.');
+      for (const n of betrayed ? MELAYU_IDS : NEIGHBOURS[cause.clan]) if (n !== 'home' && !s.provinces[n].owned) s.provinces[n].relation = Math.max(-100, s.provinces[n].relation - (betrayed ? 60 : 8));
+      if (betrayed) spoils.lines.push('They called you a friend. The other states have heard.');
       if (s.lesson === null) spoils.lines.push(joinLeader(s, cause.clan, level * 0.6));
       s.log.unshift({ day: s.day, text: `${def.province} taken from ${houseOf(cause.clan)}.`, tone: 'good' });
     } else {
@@ -312,7 +317,8 @@ export const giftWait = (clan: string): number => (landOf(clan) === 'melayu' ? 6
 export function envoyProblem(state: GameState, clan: string): string | null {
   if (landOf(clan) === 'melayu') {
     if (rankOf(state.renown) < ENVOY_RANK) return `They receive envoys from a ${RANKS[ENVOY_RANK].name.toLowerCase()} or better.`;
-    if (clan === ROYAL_CITY && defenders(state).length) return 'Melaka only receives friends of the other four houses.';
+    const short = ROYAL_FRIENDS - (MELAYU_IDS.length - 1 - defenders(state).length);
+    if (clan === ROYAL_CITY && short > 0) return `Melaka receives you once ${ROYAL_FRIENDS} other states are won or your friends. ${short} to go.`;
   }
   if (state.lesson === null && state.provinces[clan].gifted > state.day - giftWait(clan)) return `Your last gift is still being unwrapped. Wait ${giftWait(clan)} days between gifts.`;
   return null;

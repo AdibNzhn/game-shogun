@@ -28,7 +28,7 @@ function songket(px: Pixels, x: number, y: number, w: number, h: number): void {
   px.rect(x, y + h - 1, w, 1, GOLD);
 }
 
-function cloth(px: Pixels, x: number, y: number, w: number, h: number, c: RGB): void {
+export function cloth(px: Pixels, x: number, y: number, w: number, h: number, c: RGB): void {
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) px.set(x + i, y + j, shade(c, i < w * 0.3 ? 1.2 : i > w * 0.75 ? 0.72 : 1));
 }
 
@@ -75,7 +75,7 @@ function semutar(px: Pixels, x: number, y: number, c: RGB): void {
   px.rect(x - 2, y + 3, 2, 5, shade(c, 0.75));
 }
 
-function head(px: Pixels, x: number, y: number): void {
+export function head(px: Pixels, x: number, y: number): void {
   px.rect(x + 1, y + 4, 9, 9, SKIN);
   px.rect(x + 1, y + 4, 2, 8, hex('#231a1a'));
   px.rect(x + 7, y + 7, 1, 2, INK);

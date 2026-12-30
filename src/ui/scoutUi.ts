@@ -1,5 +1,5 @@
 /** The scout's report, and weather spelled out as numbers. Shared by every screen that leads to a fight. */
-import { FORMATION_IDS, FORMATIONS, MELAYU_UNITS, TERRAINS, UNITS, WEATHERS } from '../game/data';
+import { CLANS, FORMATION_IDS, FORMATIONS, farUnit, ridesElephants, TERRAINS, UNITS, WEATHERS } from '../game/data';
 import { effectsOf } from '../game/fieldEffects';
 import { scout } from '../game/scouting';
 import { dressOf } from '../game/villagers';
@@ -47,18 +47,18 @@ export function scoutReport(p: Page, cause: BattleCause): string {
   const r = scout(s, cause);
   const say = verdict(r.odds);
   const right = s.formation === r.formation;
-  const abroad = r.foe.land === 'melayu';
+  const folk = r.foe.land === 'melayu' ? CLANS[cause.clan].folk ?? 'melayu' : null;
   const face = (cls: UnitClass, colour: string, dress: Dress): string => {
     const beast = cls === 'beast' ? r.foe.waves[0][0].beast ?? 'wolf' : null;
     const sprite = beast ? art.beast(beast, 0) : art.soldier(cls, colour, 0, dress);
     return picture(art, beast ? `a:${beast}` : `u:${dress}:${cls}:${colour}`, sprite, dress === 'gajah' ? 0.5 : 0.8);
   };
-  const called = (c: UnitClass): string => (abroad && c !== 'beast' ? MELAYU_UNITS[c].short : SHORT[c]);
-  const fightsAs = (c: UnitClass): string => (abroad && c !== 'beast' ? `Fight as ${SHORT[c].toLowerCase()}. ` : '');
+  const called = (c: UnitClass): string => (folk && c !== 'beast' ? farUnit(folk, c).short : SHORT[c]);
+  const fightsAs = (c: UnitClass): string => (folk && c !== 'beast' ? `Fight as ${SHORT[c].toLowerCase()}. ` : '');
   return `
     <h3>They bring <small>strongest is level ${Math.max(...r.waves.flat().map((w) => w.level))}</small></h3>
     ${each(r.waves, (wave, i) => `${when(r.waves.length > 1, () => `<p class="hint">${i === r.waves.length - 1 ? 'Then the keep' : `Gate ${i + 1}`}</p>`)}
-      <ul class="foes">${each(wave, (w) => `<li>${face(w.cls, r.foe.colour, !abroad ? 'isles' : w.cls === 'cavalry' ? 'gajah' : 'melayu')}<span><b>${called(w.cls)} ×${w.men}</b><small>${fightsAs(w.cls)}${many(w.squads, 'squad')}, level ${w.level}</small></span></li>`)}</ul>`)}
+      <ul class="foes">${each(wave, (w) => `<li>${face(w.cls, r.foe.colour, !folk ? 'isles' : w.cls === 'cavalry' && ridesElephants(folk) ? 'gajah' : folk)}<span><b>${called(w.cls)} ×${w.men}</b><small>${fightsAs(w.cls)}${many(w.squads, 'squad')}, level ${w.level}</small></span></li>`)}</ul>`)}
     ${when(r.bring.length, () => `<p>Bring <b>${names(r.bring)}</b>.</p>`)}
     ${fieldNote(r.foe.weather, r.foe.terrain)}
     <h3>Your squads</h3>

@@ -21,6 +21,7 @@ const COATS: Record<string, { coat: string; mane: string; cloth: string }> = {
   packPony: { coat: '#b98a55', mane: '#6b4526', cloth: '#7f8f4e' },
   bayHorse: { coat: '#8a4f2c', mane: '#2b1c18', cloth: '#a83a32' },
   greyCharger: { coat: '#b4b8bf', mane: '#5b606c', cloth: '#2f3f6d' },
+  kudaBajau: { coat: '#a4683a', mane: '#3a241a', cloth: '#d9a62e' },
   mistStag: { coat: '#dfe3dc', mane: '#a9b7b4', cloth: '#5f9a94' },
 };
 

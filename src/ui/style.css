@@ -212,9 +212,11 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: s
 .node[aria-pressed=true] { outline: 3px solid var(--torii); outline-offset: 2px; }
 .war { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
 .isles { position: relative; width: 100%; min-width: 1200px; aspect-ratio: 100 / 112; }
-.isles.melayu { min-width: 760px; aspect-ratio: 100 / 52; }
-/* All of Japan at once: crests only, and the chosen name. */
+.isles.melayu { min-width: 1200px; aspect-ratio: 100 / 52; }
+/* The whole country at once: crests only, and the chosen name. */
 .isles.whole { min-width: 0; max-width: calc(var(--tall) / 1.12); margin-inline: auto; }
+.isles.melayu.whole { min-width: 0; max-width: none; }
+.isles.whole .state { display: none; }
 .isles.whole .prov { min-width: 24px; min-height: 24px; }
 .isles.whole .prov img { width: 20px; height: 20px; }
 .isles.whole .prov:not(.far, [aria-pressed=true]) b { display: none; }

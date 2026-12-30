@@ -15,6 +15,7 @@ import type { Drawn, TreeKind } from './proceduralBuildings';
 import { drawBeast, drawPet, drawSoldier, drawWalker } from './proceduralFolk';
 import { drawRider } from './proceduralMounts';
 import type { WalkerLook } from './proceduralFolk';
+import { drawBorneo } from './proceduralBorneo';
 import { drawGajah, drawMelayu, drawPalm } from './proceduralMelayu';
 
 export interface Sprite {
@@ -165,7 +166,7 @@ export class SpriteAtlas {
   /** A soldier or captain dressed for their country. `grand` marks a commander. */
   soldier(cls: UnitClass, colour: string, step: number, dress: Dress, grand = false): Sprite {
     if (dress === 'isles' || cls === 'beast') return grand ? this.portrait(cls, colour) : this.unit(cls, colour, step);
-    return this.keep(`m:${dress}:${cls}:${colour}:${step}:${grand}`, () => (dress === 'gajah' ? drawGajah(colour, step, grand) : drawMelayu(cls, colour, step, grand)));
+    return this.keep(`m:${dress}:${cls}:${colour}:${step}:${grand}`, () => (dress === 'gajah' ? drawGajah(colour, step, grand) : dress === 'melayu' ? drawMelayu(cls, colour, step, grand) : drawBorneo(dress, cls, colour, step, grand)));
   }
 
   /** A battle unit in clan colours. */

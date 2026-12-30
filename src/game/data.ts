@@ -1,6 +1,6 @@
 /** Every balance table. Change numbers here; no rules live in this file. */
 import type {
-  BeastId, Bent, BuildingDef, BuildingId, ClanDef, ComboDef, CropDef, CropId, ExpeditionDef, ExpeditionId, FieldEffect, FormationDef, FormationId,
+  BeastId, Bent, BuildingDef, Folk, BuildingId, ClanDef, ComboDef, CropDef, CropId, ExpeditionDef, ExpeditionId, FieldEffect, FormationDef, FormationId,
   GearDef, GoalDef, GoodDef, GoodId, HeroId, Perks, ProvinceTerrain, RankDef, RecipeDef, RecipeId, SeasonId, SkillDef, SkillId, TechDef, TechId,
   TraitDef, TraitId, TravellerDef, TravellerKind, UnitClass, UnitDef, WeatherDef, WeatherId,
 } from './types';
@@ -192,11 +192,19 @@ export const GEAR: Record<string, GearDef> = {
   keris: { name: 'Keris of seven waves', slot: 'weapon', note: 'The blade ripples like water. It is never drawn in jest.', cost: gearCost(4800), forged: false, land: 'melayu', unit: 'samurai', attack: 30 },
   kerisPurnama: { name: 'Keris Taming Sari', slot: 'weapon', note: 'The keris of the old tales. Whoever carries it cannot be hurt, they say.', cost: gearCost(20000), forged: false, land: 'melayu', unit: 'samurai', attack: 42, morale: 15 },
 
+  tombak: { name: 'Tombak of the Laksamana', slot: 'weapon', note: 'A long pike with a pennon, made for boarding ships.', cost: gearCost(4900), forged: false, land: 'melayu', unit: 'militia', attack: 32, antiCavalry: 0.7 },
+  pemuras: { name: 'Pemuras', slot: 'weapon', note: 'A brass blunderbuss from the river forts of Klang. The barrel opens like a flower.', cost: gearCost(5600), forged: false, land: 'melayu', unit: 'gunner', attack: 37 },
+  kerambit: { name: 'Kerambit', slot: 'weapon', note: 'A small hooked blade the Minangkabau brought over the strait. Seen too late, as a rule.', cost: gearCost(4400), forged: false, land: 'melayu', unit: 'ninja', attack: 32 },
+  parangIlang: { name: 'Parang ilang', slot: 'weapon', note: 'The Iban sword: a curved blade with a carved hilt. One side is flat, the other hollow.', cost: gearCost(5400), forged: false, land: 'melayu', unit: 'samurai', attack: 35, morale: 5 },
+  barong: { name: 'Barong', slot: 'weapon', note: 'A short, heavy blade shaped like a leaf, from the coasts of Sabah and Sulu.', cost: gearCost(4800), forged: false, land: 'melayu', unit: 'samurai', attack: 30 },
+  bajuLamina: { name: 'Baju lamina', slot: 'armor', note: 'Small brass plates joined by rings, as Bugis and Malay fighters wore.', cost: gearCost(6000), forged: false, land: 'melayu', defence: 20, morale: 12, tint: '#c79a3a' },
+
   packPony: { name: 'Pack pony', slot: 'mount', note: 'Carries goods for its owner. Too sensible for war.', cost: gearCost(160), forged: true, tech: 'warHorses', haul: 6, speed: 0.2 },
   bayHorse: { name: 'Bay horse', slot: 'mount', note: 'A war horse. Its rider fights as cavalry.', cost: gearCost(420), forged: true, tech: 'warHorses', attack: 4, speed: 0.4, haul: 3 },
   greyCharger: { name: 'Grey charger', slot: 'mount', note: 'Goes straight at a wall of spears.', cost: gearCost(980), forged: true, tech: 'castles', attack: 10, defence: 3, speed: 0.55, haul: 3 },
   mistStag: { name: 'Mist stag', slot: 'mount', note: 'It chose its rider, not the other way round.', cost: gearCost(1800), forged: false, attack: 14, defence: 4, speed: 0.7, morale: 10 },
 
+  kudaBajau: { name: 'Bajau pony', slot: 'mount', note: 'Small, quick and hung with bells. The riders of Kota Belud grow up on them.', cost: gearCost(7000), forged: false, land: 'melayu', attack: 16, defence: 4, speed: 0.75, haul: 4, morale: 12 },
   gajah: { name: 'War elephant', slot: 'mount', note: 'A squad of elephants: few, slow, and very hard to stop.', cost: gearCost(9000), forged: false, land: 'melayu', attack: 16, defence: 8, haul: 10, morale: 10, perks: { men: -0.65, vigour: 2.2, power: 1.1, pace: -0.32 } },
 
   shibaPup: { name: 'Russet dog', slot: 'pet', note: 'Follows its owner to work. Mood improves.', cost: gearCost(220), forged: false, workSpeed: 0.12, tint: '#c87b3c' },
@@ -284,7 +292,7 @@ export const GOALS: GoalDef[] = [
   { title: 'A town of thirty', hint: 'A market town has room for them. Raise your standing, then build farmhouses.', check: { kind: 'villagers', count: 30 }, coins: 1200, renown: 100 },
   { title: 'Fold thirty blades', hint: 'Ronin pay well for them.', check: { kind: 'made', id: 'blades', count: 30 }, coins: 1500, renown: 120 },
   { title: 'Unite the islands', hint: 'Edo falls last.', check: { kind: 'provinces', count: 29 }, coins: 5000, renown: 500 },
-  { title: 'Win Tanah Melayu', hint: 'Five houses across the sea. Each can be beaten, or befriended.', check: { kind: 'melayu', count: 5 }, coins: 50000, renown: 5000 },
+  { title: 'Win Tanah Melayu', hint: 'Eleven states across the sea. Each can be beaten, or befriended.', check: { kind: 'melayu', count: 11 }, coins: 50000, renown: 5000 },
 ];
 
 // ---------------------------------------------------------------- war
@@ -414,16 +422,22 @@ export const CLANS: Record<string, ClanDef> = {
   kokuten: clan('Tokugawa', 'Edo', 'Tokugawa Ieyasu', '#2b2436', 'plain', jp(139.75, 35.8), ['arakumo', 'tenrai', 'gekkou', 'enjin'], 25, 3, 1, ['samurai', 'cavalry', 'gunner', 'archer', 'samurai', 'ninja', 'cavalry'], 'craneWing', true),
 
   // Tanah Melayu, on a map of its own.
-  kualaBayu: melayu('Perak', 'Perak', 'Dato’ Maharaja Lela', '#1f8a94', 'coast', my(100.95, 4.6), [], 43, 1, 0.3, ['gunner', 'militia', 'archer', 'samurai', 'militia', 'gunner'], 'stoneWall', 'awang', 'lembingBayu'),
-  rimbaSakti: melayu('Sarawak', 'Sarawak', 'Sharif Masahor', '#3d7d3f', 'forest', my(112.9, 2.7), ['kotaPurnama'], 44, 0, 0.4, ['archer', 'ninja', 'archer', 'ninja', 'militia', 'samurai', 'archer'], 'looseLeaves', 'damak', 'busurRimba'),
-  padangSeroja: melayu('Kelantan', 'Kelantan', 'Tok Janggut', '#c24a86', 'plain', my(102.15, 5.45), ['kualaBayu'], 48, 1, 0.2, ['cavalry', 'militia', 'cavalry', 'archer', 'samurai', 'cavalry', 'archer'], 'arrowhead', 'melati', 'gajah'),
-  bukitHalilintar: melayu('Sabah', 'Sabah', 'Antanum', '#b5402f', 'mountain', my(116.9, 5.3), ['rimbaSakti'], 51, 2, 0.6, ['gunner', 'samurai', 'gunner', 'militia', 'gunner', 'samurai', 'ninja'], 'stoneWall', 'waja', 'istinggar'),
-  kotaPurnama: melayu('Melaka', 'Melaka', 'Hang Jebat', '#e0b32e', 'plain', my(102.4, 2.25), ['kualaBayu', 'padangSeroja'], 56, 2, 0.4, ['samurai', 'cavalry', 'gunner', 'archer', 'samurai', 'ninja', 'militia'], 'craneWing', 'kesuma', 'kerisPurnama', true),
+  kualaBayu: melayu('Perak', 'Perak', 'Dato’ Maharaja Lela', '#1f8a94', 'coast', my(101.0, 4.7), ['kedah'], 43, 1, 0.3, ['gunner', 'militia', 'archer', 'samurai', 'militia', 'gunner'], 'stoneWall', 'awang', 'lembingBayu'),
+  rimbaSakti: { ...melayu('Sarawak', 'Sarawak', 'Sharif Masahor', '#3d7d3f', 'forest', my(112.9, 2.7), ['johor'], 44, 0, 0.4, ['samurai', 'archer', 'ninja', 'archer', 'ninja', 'militia', 'archer'], 'looseLeaves', 'damak', 'parangIlang'), folk: 'iban' },
+  padangSeroja: melayu('Kelantan', 'Kelantan', 'Tok Janggut', '#c24a86', 'plain', my(102.0, 5.35), ['kualaBayu'], 48, 1, 0.2, ['cavalry', 'militia', 'cavalry', 'archer', 'samurai', 'cavalry', 'archer'], 'arrowhead', 'siti', 'gajah'),
+  bukitHalilintar: { ...melayu('Sabah', 'Sabah', 'Antanum', '#b5402f', 'mountain', my(116.9, 5.3), ['rimbaSakti'], 51, 2, 0.6, ['archer', 'samurai', 'cavalry', 'militia', 'gunner', 'samurai', 'cavalry'], 'stoneWall', 'waja', 'kudaBajau'), folk: 'sabah' },
+  kotaPurnama: melayu('Melaka', 'Melaka', 'Hang Jebat', '#e0b32e', 'plain', my(102.42, 2.25), ['negeriSembilan', 'johor'], 56, 2, 0.4, ['samurai', 'cavalry', 'gunner', 'archer', 'samurai', 'ninja', 'militia'], 'craneWing', 'kesuma', 'kerisPurnama', true),
+  terengganu: melayu('Terengganu', 'Terengganu', 'Haji Abdul Rahman Limbong', '#2f6fa8', 'coast', my(102.95, 4.95), ['padangSeroja'], 45, 0, 0.3, ['militia', 'archer', 'militia', 'gunner', 'samurai', 'militia', 'archer'], 'craneWing', 'samudera', 'bajuLamina'),
+  negeriSembilan: melayu('Negeri Sembilan', 'N. Sembilan', 'Tunku Antah', '#8a5a2b', 'mountain', my(102.15, 2.9), ['selangor', 'pahang'], 46, 1, 0.4, ['samurai', 'gunner', 'ninja', 'militia', 'ninja', 'gunner', 'samurai'], 'looseLeaves', 'gagap', 'kerambit'),
+  selangor: melayu('Selangor', 'Selangor', 'Raja Mahadi', '#d07a2a', 'marsh', my(101.4, 3.4), ['kualaBayu', 'pahang'], 47, 1, 0.5, ['gunner', 'samurai', 'gunner', 'ninja', 'militia', 'gunner', 'samurai'], 'stoneWall', 'mashhor', 'pemuras'),
+  kedah: melayu('Kedah', 'Kedah', 'Tunku Mohamad Saad', '#6f8f2e', 'plain', my(100.72, 6.0), [], 49, 2, 0.3, ['militia', 'gunner', 'cavalry', 'archer', 'gunner', 'samurai', 'cavalry'], 'stoneWall', 'wanAli', 'istinggar'),
+  pahang: melayu('Pahang', 'Pahang', 'Dato’ Bahaman', '#3b3f4a', 'forest', my(102.65, 3.75), ['terengganu', 'padangSeroja'], 50, 1, 0.6, ['ninja', 'archer', 'cavalry', 'ninja', 'archer', 'militia', 'samurai'], 'arrowhead', 'melati', 'busurRimba'),
+  johor: melayu('Johor', 'Johor', 'Tun Abdul Jamil', '#6a4fa0', 'coast', my(103.4, 1.95), ['pahang'], 53, 2, 0.4, ['samurai', 'gunner', 'militia', 'gunner', 'samurai', 'archer', 'militia'], 'arrowhead', 'nadim', 'tombak'),
 };
 export const CLAN_IDS = Object.keys(CLANS);
 
 /** What each leader is good at when they come to live with you, and what they are remembered for. */
-export const LEADERS: Record<string, { bent: Bent; tale: string }> = {
+export const LEADERS: Record<string, { bent: Bent; tale: string; folk?: Folk }> = {
   sagiri: { bent: 'fighter', tale: 'Men called him the Bear of Hizen.' },
   tobikuma: { bent: 'scholar', tale: 'At his height he held forty-eight castles in Hyuga.' },
   isohama: { bent: 'fighter', tale: 'At Sekigahara he broke out straight through the enemy front.' },
@@ -454,20 +468,26 @@ export const LEADERS: Record<string, { bent: Bent; tale: string }> = {
   tenrai: { bent: 'fighter', tale: 'The Dragon of Echigo. He is said to have sent salt to his rival Shingen.' },
   kokuten: { bent: 'scholar', tale: 'He waited longer than anyone, and became shogun in 1603.' },
   kualaBayu: { bent: 'fighter', tale: 'He led the rising at Pasir Salak in 1875.' },
-  rimbaSakti: { bent: 'fighter', tale: 'A chief of the Rejang who fought the rule of the Brookes.' },
+  rimbaSakti: { bent: 'fighter', folk: 'melayu', tale: 'A chief of the Rejang who fought the rule of the Brookes.' },
   padangSeroja: { bent: 'fighter', tale: 'Haji Mat Hassan of Pasir Puteh, who led the rising of 1915.' },
   bukitHalilintar: { bent: 'fighter', tale: 'A leader of the Murut, who rose at Rundum in 1915.' },
   kotaPurnama: { bent: 'fighter', tale: 'In the old tales he is Hang Tuah’s sworn brother, who rose against an unjust order.' },
+  terengganu: { bent: 'scholar', tale: 'A trader and teacher who stood up for the farmers of the Terengganu River in the 1920s.' },
+  negeriSembilan: { bent: 'fighter', tale: 'He held the pass of Bukit Putus against the British in 1875.' },
+  selangor: { bent: 'fighter', tale: 'He took the fort at Klang and began a war that lasted years.' },
+  kedah: { bent: 'fighter', tale: 'In 1838 he led the rising that took Kedah back from Siam for a time.' },
+  pahang: { bent: 'fighter', tale: 'The Orang Kaya of Semantan, who began the Pahang rising of 1891.' },
+  johor: { bent: 'runner', tale: 'The Laksamana who led the fleets of old Johor in the war with Jambi.' },
 };
 
 /** The home islands, and the country across the sea. */
 export const ISLE_IDS = CLAN_IDS.filter((c) => !CLANS[c].land);
 export const MELAYU_IDS = CLAN_IDS.filter((c) => CLANS[c].land === 'melayu');
-/** Melaka, which the other four houses stand behind. */
+/** Melaka, which the other states stand behind. */
 export const ROYAL_CITY = 'kotaPurnama';
 
 /**
- * Soldiers of Tanah Melayu. Each fights by the rules of one ordinary kind, with a strength
+ * Soldiers of the Malay states. Each fights by the rules of one ordinary kind, with a strength
  * of its own on top. All of them grew up in the rain.
  */
 export const MELAYU_UNITS: Record<Exclude<UnitClass, 'beast'>, { name: string; short: string; note: string; skill: string; perks: Perks }> = {
@@ -478,6 +498,31 @@ export const MELAYU_UNITS: Record<Exclude<UnitClass, 'beast'>, { name: string; s
   gunner: { name: 'Istinggar gunner', short: 'Istinggar', note: 'Long matchlocks with covered pans.', skill: 'Thunder volley', perks: { weatherproof: 0.8 } },
   ninja: { name: 'Pendekar', short: 'Pendekar', note: 'Masters of silat with a keris in one hand and a kerambit in the other.', skill: 'Sumpit darts', perks: { backstab: 0.3, weatherproof: 0.6 } },
 };
+
+type FarUnit = (typeof MELAYU_UNITS)['militia'];
+/** Sarawak and Sabah fight with arms of their own. What is not listed is as in the Malay states. */
+const FOLK_UNITS: Record<Exclude<Folk, 'melayu'>, Partial<Record<Exclude<UnitClass, 'beast'>, Omit<FarUnit, 'perks'>>>> = {
+  iban: {
+    militia: { name: 'Sangkoh spearman', short: 'Sangkoh', note: 'Iban spearmen behind tall carved terabai shields.', skill: 'Rally cry' },
+    samurai: { name: 'Ilang warrior', short: 'Parang ilang', note: 'A curved parang ilang, a terabai shield, and hornbill feathers in the cap.', skill: 'Terabai wall' },
+    archer: { name: 'Sumpit hunter', short: 'Sumpit', note: 'Blowpipes longer than a man, with a spear blade lashed to the end.', skill: 'Dart storm' },
+    ninja: { name: 'Forest scout', short: 'Scouts', note: 'They come out of the trees with a parang in hand.', skill: 'Poison darts' },
+    gunner: { name: 'Musket men', short: 'Muskets', note: 'Trade muskets, brought up the river by boat.', skill: 'Thunder volley' },
+  },
+  sabah: {
+    militia: { name: 'Spear guard', short: 'Spears', note: 'Long spears and tall wooden shields.', skill: 'Rally cry' },
+    samurai: { name: 'Barong fighter', short: 'Barong', note: 'Broad blades shaped like a leaf, from the coasts of the Sulu Sea.', skill: 'Shield wall' },
+    archer: { name: 'Sumpit hunter', short: 'Sumpit', note: 'Murut hunters with long blowpipes.', skill: 'Dart storm' },
+    cavalry: { name: 'Bajau riders', short: 'Bajau riders', note: 'Horsemen of Kota Belud on quick ponies, in bright cloth and bells.', skill: 'Pony charge' },
+    gunner: { name: 'Musket men', short: 'Muskets', note: 'Trade muskets, fired from behind the walls of the hill forts.', skill: 'Thunder volley' },
+    ninja: { name: 'Hill scout', short: 'Scouts', note: 'They know every path over the Crocker Range.', skill: 'Poison darts' },
+  },
+};
+export const FOLKS: Record<Folk, string> = { melayu: 'the Malay states', iban: 'Sarawak', sabah: 'Sabah' };
+/** What a kind of soldier is called, and does, among one of the peoples of Tanah Melayu. */
+export const farUnit = (folk: Folk, cls: Exclude<UnitClass, 'beast'>): FarUnit => ({ ...MELAYU_UNITS[cls], ...(folk === 'melayu' ? {} : FOLK_UNITS[folk][cls]) });
+/** Only the Malay states bring elephants; Sabah's cavalry rides ponies. */
+export const ridesElephants = (folk: 'isles' | Folk): boolean => folk === 'melayu';
 
 /** Both-way neighbour lists, `home` included. */
 export const NEIGHBOURS: Record<string, string[]> = (() => {

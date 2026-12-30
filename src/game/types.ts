@@ -244,6 +244,8 @@ export interface ClanDef {
   formation: FormationId;
   /** Lies on the far map, reached by ship. */
   land?: Land;
+  /** Whose soldiers these are, when not Malay. */
+  folk?: Folk;
   /** Who moves in with you once this house is your friend. */
   sends?: HeroId;
   /** What its treasury holds. */
@@ -253,7 +255,9 @@ export interface ClanDef {
 /** Whose people and whose country: decides how soldiers, forts and scenery look. */
 export type Land = 'isles' | 'melayu';
 /** How a squad is drawn. */
-export type Dress = Land | 'gajah';
+export type Dress = 'isles' | Folk | 'gajah';
+/** The peoples of Tanah Melayu, each with arms and clothes of their own. */
+export type Folk = 'melayu' | 'iban' | 'sabah';
 
 export interface ExpeditionDef {
   name: string;
@@ -463,7 +467,7 @@ export interface Settings {
 export type HeroId =
   | 'okuma' | 'shigure' | 'kinu' | 'tetsuba' | 'akane' | 'homura' | 'hayate' | 'fumiko'
   | 'genji' | 'botan' | 'raizo' | 'daigo' | 'sen' | 'tombo' | 'kaji' | 'yumeji'
-  | 'awang' | 'damak' | 'melati' | 'waja' | 'kesuma';
+  | 'awang' | 'damak' | 'melati' | 'waja' | 'kesuma' | 'wanAli' | 'mashhor' | 'gagap' | 'nadim' | 'samudera' | 'siti';
 
 export interface HeroDef {
   name: string;
@@ -474,6 +478,8 @@ export interface HeroDef {
   /** The kind of soldier they lead best. */
   suits: UnitClass;
   land?: Land;
+  /** Whose clothes they wear, when not those of the Malay states. */
+  folk?: Folk;
   /** Level, clothes and arms they arrive with. */
   level?: number;
   robe?: string;
@@ -565,7 +571,7 @@ export interface GameState {
   asIs: boolean;
   /** People with names who came when every name was taken. They wait as long as it takes. */
   waiting: Villager[];
-  /** 1 once the leaders of provinces already won have been asked to come. */
+  /** Which edition of the campaign maps this save has caught up with. */
   atlas: number;
   /** The highest rank whose fame has already brought somebody. */
   famed: number;
@@ -771,7 +777,7 @@ export interface HeroSpec {
   beast: BeastId | null;
   /** An animal that fights beside the captain. */
   companion: BeastId | null;
-  land: Land;
+  dress: 'isles' | Folk;
 }
 
 export interface BattleSetup {

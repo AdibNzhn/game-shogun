@@ -1,6 +1,6 @@
 /** What a villager is worth: at work, on the road and in the field. */
 import { GEAR, TECHS, TRAITS, UNITS } from './data';
-import { heroTrait, originOf, perksOf } from './heroes';
+import { armsOf, heroTrait, perksOf } from './heroes';
 import type { Dress, GameState, GearDef, GearSlot, HeroSpec, Perks, StatId, TechEffect, TraitDef, UnitClass, Villager } from './types';
 
 export const GEAR_SLOTS: GearSlot[] = ['weapon', 'armor', 'mount', 'pet'];
@@ -24,7 +24,7 @@ export const workPower = (v: Villager, stat: StatId): number => (0.7 + v.stats[s
 export const farmPower = (v: Villager): number => workPower(v, 'might') * (1 + traitSum(v, 'farm'));
 export const insightPower = (v: Villager): number => workPower(v, 'wit') * (1 + traitSum(v, 'wit'));
 export const saleBonus = (v: Villager): number => traitSum(v, 'sale') + v.stats.wit * 0.008;
-export const carryLimit = (v: Villager): number => 10 + Math.floor(v.stats.might / 4) + traitSum(v, 'haul') + gearSum(v, 'haul');
+export const carryLimit = (v: Villager): number => Math.floor(10 + Math.floor(v.stats.might / 4) + traitSum(v, 'haul') + gearSum(v, 'haul'));
 /** Tiles a second on a road. */
 export const walkSpeed = (v: Villager): number => 2.1 * (1 + traitSum(v, 'walk') + v.stats.agility * 0.012 + Math.max(0, gearSum(v, 'speed')) * 0.8);
 export const tiring = (v: Villager): number => Math.max(0.4, 1 - traitSum(v, 'stamina'));
@@ -49,7 +49,7 @@ export function perksFor(v: Villager): Perks {
 }
 
 /** How a squad is drawn: elephants whoever rides them, otherwise by its captain's homeland. */
-export const dressOf = (h: Pick<HeroSpec, 'mount' | 'land'>): Dress => (h.mount === 'gajah' ? 'gajah' : h.land);
+export const dressOf = (h: Pick<HeroSpec, 'mount' | 'dress'>): Dress => (h.mount === 'gajah' ? 'gajah' : h.dress);
 
 /** A villager as a squad captain. */
 export function heroSpecOf(state: GameState, v: Villager): HeroSpec {
@@ -71,7 +71,7 @@ export function heroSpecOf(state: GameState, v: Villager): HeroSpec {
     perks: perksFor(v),
     beast: null,
     companion: (v.gear.pet && GEAR[v.gear.pet].beast) || null,
-    land: originOf(v),
+    dress: armsOf(v),
   };
 }
 

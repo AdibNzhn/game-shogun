@@ -4,7 +4,7 @@
  */
 import type { ChallengeDef, ChallengeId, GameState, GearDef, HeroId, Result, SimEvent, Villager } from './types';
 import { GEAR, GEAR_IDS } from './data';
-import { becomeHero, HEROES } from './heroes';
+import { becomeHero, HEROES, strangers } from './heroes';
 import { pick, rand } from './rng';
 import { canMoveIn, joinNamed, moveIn } from './arrivals';
 import { rankOf, seasonOf } from './rules';
@@ -67,9 +67,8 @@ export function rollChallenge(s: GameState, events: SimEvent[]): void {
       say(`${CHALLENGES[id].name}: ${CHALLENGES[id].text}`, 'plain');
     }
   } else if (!s.visitor && s.day % EVERY === 8 && rand(s) < 0.6) {
-    const here = new Set(s.villagers.map((v) => v.hero));
     const promised = new Set(CHALLENGE_IDS.map((c) => CHALLENGES[c].hero));
-    const free = (Object.keys(HEROES) as (keyof typeof HEROES)[]).filter((h) => !here.has(h) && !promised.has(h));
+    const free = strangers(s).filter((h) => !promised.has(h));
     if (free.length) {
       const hero = pick(s, free);
       s.visitor = { hero, until: s.day + 4, coins: 150 + rankOf(s.renown) * 200 };

@@ -25,14 +25,13 @@ export const COUNTIES: Record<string, string[]> = {
   shimotsuki: ['Ishikawa', 'Toyama', 'Fukui'], tatsumaki: ['Shima'], hagoromo: ['Shizuoka'], kuzunoha: ['Gifu'], nagareboshi: ['Nagano'],
   enjin: ['Miyagi', 'Fukushima', 'Yamagata', 'Iwate', 'Akita'], arakumo: ['Yamanashi'], gekkou: ['Aichi'], fubuki: ['Hokkaido', 'Aomori'], tenrai: ['Niigata'],
   kokuten: ['Tokyo', 'Kanagawa', 'Saitama', 'Chiba', 'Ibaraki', 'Tochigi', 'Gunma'],
-  kualaBayu: ['Perak', 'Kedah', 'Perlis', 'Pulau Pinang'], rimbaSakti: ['Sarawak'], padangSeroja: ['Kelantan', 'Terengganu', 'Pahang'], bukitHalilintar: ['Sabah'],
-  kotaPurnama: ['Melaka', 'Johor', 'Negeri Sembilan', 'Selangor'],
+  kedah: ['Kedah', 'Perlis', 'Pulau Pinang'], kualaBayu: ['Perak'], padangSeroja: ['Kelantan'], terengganu: ['Terengganu'], pahang: ['Pahang'], selangor: ['Selangor'],
+  negeriSembilan: ['Negeri Sembilan'], kotaPurnama: ['Melaka'], johor: ['Johor'], rimbaSakti: ['Sarawak'], bukitHalilintar: ['Sabah'],
 };
 
 /** Smaller names written on the map for finding your way. They are not places to march on. */
 export const STATES: { name: string; at: [number, number] }[] = [
-  { name: 'Perlis', at: my(100.0, 6.75) }, { name: 'Kedah', at: my(100.75, 5.95) }, { name: 'P. Pinang', at: my(99.85, 5.55) }, { name: 'Terengganu', at: my(103.25, 4.75) },
-  { name: 'Pahang', at: my(102.75, 3.65) }, { name: 'Selangor', at: my(100.85, 3.2) }, { name: 'N. Sembilan', at: my(101.15, 2.6) }, { name: 'Johor', at: my(103.45, 1.95) },
+  { name: 'Perlis', at: my(100.0, 6.72) }, { name: 'Pulau Pinang', at: my(99.93, 5.42) },
 ];
 
 /** Sea lanes that must bend round a coast: the point they pass through. */

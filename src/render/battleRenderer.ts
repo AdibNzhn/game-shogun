@@ -5,8 +5,8 @@
  * that runs from the back of the field to the front shows its face.
  */
 import { captainOf, DEPLOY_X, FIELD_D, FIELD_W, GATE_HALF, GATE_Y } from '../game/battleSim';
-import { BEASTS, MELAYU_UNITS, UNITS } from '../game/data';
-import { skillName } from '../game/fieldEffects';
+import { BEASTS, farUnit, UNITS } from '../game/data';
+import { peopleOf, skillName } from '../game/fieldEffects';
 import { hash2, noise2 } from '../game/rng';
 import type { Battle, BattleEvent, BattleSquad, BattleUnit, Land, SeasonId } from '../game/types';
 import { grain, hex, mix, Pixels, shade } from './pixels';
@@ -47,7 +47,7 @@ const sizeOf = (u: BattleUnit, s: BattleSquad, sprite: Sprite): number => (!u.he
 
 /** What a squad is called on its name plate. */
 const kindOf = (u: BattleUnit, s: BattleSquad): string =>
-  (u.beast ? BEASTS[u.beast].name : s.look.dress !== 'isles' && s.side === 1 && s.cls !== 'beast' ? MELAYU_UNITS[s.cls].short : UNITS[s.cls].name);
+  (u.beast ? BEASTS[u.beast].name : s.look.dress !== 'isles' && s.side === 1 && s.cls !== 'beast' ? farUnit(peopleOf(s.look.dress), s.cls).short : UNITS[s.cls].name);
 
 export class BattleRenderer {
   private readonly ctx: CanvasRenderingContext2D;
