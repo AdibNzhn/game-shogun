@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assign, build, buyPlot, clearArea, clearing, clearTile, layRoad, moveBuilding, sendExpedition, siteProblem, welcomeSettler } from '../src/game/commands';
-import { BUILDINGS, CLAN_IDS, ISLE_IDS, CLANS, COMBOS, GEAR, GOALS, NEIGHBOURS, RECIPES, TECHS } from '../src/game/data';
+import { MAX_LEVEL, BUILDINGS, CLAN_IDS, ISLE_IDS, CLANS, COMBOS, GEAR, GOALS, NEIGHBOURS, RECIPES, TECHS } from '../src/game/data';
 import { findPath } from '../src/game/pathfinding';
 import { honours, ranking } from '../src/game/rankings';
 import { deserialise, migrate, newGame, serialise } from '../src/game/state';
@@ -131,6 +131,17 @@ describe('saves', () => {
     expect(again.coins).toBe(s.coins);
     expect(again.villagers.map((v) => v.name)).toEqual(s.villagers.map((v) => v.name));
   });
+  it('opens a save with holes in it', () => {
+    const raw = JSON.parse(serialise(newGame(5))) as Record<string, unknown> & { buildings: { level: number }[] };
+    raw.gear = null;
+    raw.log = null;
+    raw.buildings[0].level = 1e9;
+    const s = deserialise(JSON.stringify(raw));
+    expect(s.gear).toEqual(newGame(5).gear);
+    expect(s.buildings[0].level).toBe(MAX_LEVEL);
+    expect(advanceVillage(s, 24).state.day).toBeGreaterThan(s.day);
+  });
+
   it('climb one migration at a time and refuse the future', () => {
     const steps = { 1: (r: Record<string, unknown>) => ({ ...r, a: 1 }), 2: (r: Record<string, unknown>) => ({ ...r, b: 2 }) };
     expect(migrate({ version: 1 }, steps, 3)).toEqual({ version: 3, a: 1, b: 2 });

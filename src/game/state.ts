@@ -1,6 +1,6 @@
 /** Creating, copying, saving, loading and migrating a game. */
 import {
-  BUILDINGS, CLAN_COLOURS, CLAN_IDS, CLANS, CROPS, EXPEDITIONS, FAMILY_NAMES, FORMATIONS, GEAR, GIVEN_NAMES, GOOD_IDS, GOODS, RANKS, RECIPES, TECHS, TRAIT_IDS, TRAITS,
+  BUILDINGS, CLAN_COLOURS, CLAN_IDS, CLANS, CROPS, EXPEDITIONS, FAMILY_NAMES, FORMATIONS, GEAR, GIVEN_NAMES, GOOD_IDS, GOODS, RANKS, RECIPES, TECHS, TRAIT_IDS, TRAITS, MAX_LEVEL,
 } from './data';
 import { CHALLENGE_IDS, CHALLENGES } from './challenges';
 import { OLD_PLACES } from './atlas';
@@ -204,6 +204,8 @@ function overlay<T extends object>(base: T, raw: RawSave): T {
     const theirs = raw[key];
     if (theirs === undefined || mine === null) {
       if (theirs !== undefined) out[key] = theirs;
+    } else if (theirs === null) {
+      // Nothing where something belongs: keep what a new game has.
     } else if (typeof theirs === typeof mine && Array.isArray(theirs) === Array.isArray(mine) && (typeof theirs !== 'number' || Number.isFinite(theirs))) {
       out[key] = theirs;
     }
@@ -239,6 +241,7 @@ export function deserialise(text: string): GameState {
       const made = overlay(newBuilding(num(b.id, 0), b.kind as BuildingId, num(b.x, 0), num(b.y, 0)), b);
       return {
         ...made,
+        level: Math.min(MAX_LEVEL, Math.max(1, Math.floor(made.level))),
         input: readGoods(b.input),
         output: readGoods(b.output),
         crop: made.crop && made.crop in CROPS ? made.crop : null,
