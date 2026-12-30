@@ -2,6 +2,7 @@
 import { BUILDING_IDS, BUILDINGS, CLAN_COLOURS, CLANS, COMBOS, CROP_IDS, CROPS, FINAL_YEAR, FORMATION_IDS, FORMATIONS, GEAR, GEAR_IDS, GOOD_IDS, GOODS, MELAYU_IDS, MELAYU_UNITS, RANKS, RECIPE_IDS, RECIPES, SKILLS, TERRAINS, TRAVELLER_KINDS, TRAVELLERS, UNIT_CLASSES, UNITS, WEATHER_IDS, WEATHERS } from '../game/data';
 import { effectText } from './scoutUi';
 import { CHALLENGE_IDS, CHALLENGES } from '../game/challenges';
+import { outgrown } from '../game/refit';
 import { giftText, HERO_IDS, HEROES, TIER_LEVELS } from '../game/heroes';
 import { united as allUnited, scoreOf, yearOf, dayOfSeason, seasonOf } from '../game/rules';
 import type { GoodId } from '../game/types';
@@ -108,6 +109,8 @@ export function settingsPanel({ s, v, art }: Page): string {
     ${when(v.saveText !== null, () => `<textarea id="save-text" rows="4" spellcheck="false" aria-label="Save text" placeholder="Paste save text here"></textarea><div class="pair">${button('copySave', 'Copy')}${button('readSave', v.sure === 'readSave' ? 'Tap again: this replaces your village' : 'Load this text')}</div>`)}
     <h3>Lessons</h3>
     ${s.lesson === null ? `<p class="hint">A small village and three provinces. Yours is kept safe meanwhile.</p>${button('lessons', 'Play the lessons')}` : button('skipLesson', v.sure === 'skipLesson' ? 'Tap again to skip' : 'Skip the lessons')}
+    ${when(outgrown(s) || v.canUnfit, () => `<h3>Village size</h3><p class="hint">${outgrown(s) ? 'This village is larger than the new rules allow. Fitting it keeps your coins, rank, provinces, captains, heroes and gear.' : 'The village as it was before it was made smaller is still kept in this browser.'}</p>
+      ${outgrown(s) ? button('refit', v.sure === 'refit' ? 'Tap again to fit it' : 'Fit to the new rules') : button('unfit', v.sure === 'unfit' ? 'Tap again: what you did since will be lost' : 'Bring back the old village')}`)}
     <h3>Start again</h3>
     <div class="pair">
       ${button('newPlus', v.sure === 'newPlus' ? 'Tap again to begin the next cycle' : `Begin cycle ${s.cycle + 1}`, { off: united ? null : 'Unite every province first.', cls: 'btn' })}

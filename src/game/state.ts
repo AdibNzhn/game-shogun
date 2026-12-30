@@ -11,6 +11,7 @@ import { HOME_PLOT, TILES, startingTiles, WORLD } from './world';
 export const SAVE_VERSION = 1;
 export const SAVE_KEY = 'shogun-hamlet:save';
 const LESSON_KEY = 'shogun-hamlet:lesson';
+const BEFORE_KEY = 'shogun-hamlet:before-refit';
 
 // ---------------------------------------------------------------- new game
 
@@ -69,6 +70,7 @@ export function newGame(seed: number, clanName = 'Hinata', clanColour = CLAN_COL
     challenge: null, beaten: {}, visitor: null, lesson: null,
     settings: { sfx: true, music: false, sheetArt: true, autoSkills: false },
     auto: { on: false, reserve: 100, work: true, captains: true, settle: true, trade: true, study: true, build: true, upgrade: true, land: true, trips: true, festival: true, raids: false },
+    asIs: false,
   };
   const manor = newBuilding(state.nextId++, 'manor', 38, 40);
   const house = newBuilding(state.nextId++, 'house', 35, 40);
@@ -341,6 +343,31 @@ export function loadLocal(key = SAVE_KEY): GameState | null {
   }
   return text ? deserialise(text) : null;
 }
+
+/** The village as it was before it was made smaller, in case the player wants it back. False when it could not be stored. */
+export function keepBefore(state: GameState | null): boolean {
+  try {
+    if (state) localStorage.setItem(BEFORE_KEY, serialise(state));
+    else localStorage.removeItem(BEFORE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+export const hasBefore = (): boolean => {
+  try {
+    return localStorage.getItem(BEFORE_KEY) !== null;
+  } catch {
+    return false;
+  }
+};
+export const loadBefore = (): GameState | null => {
+  try {
+    return loadLocal(BEFORE_KEY);
+  } catch {
+    return null;
+  }
+};
 
 /** The lessons are kept apart, so they can be played again without touching the real village. */
 export const loadLesson = (): GameState | null => {

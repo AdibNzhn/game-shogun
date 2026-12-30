@@ -309,7 +309,7 @@ const hasSideStreet = (s: GameState): boolean => {
 };
 
 /** The best free spot beside a road, or any spot at all for work that needs no customers. */
-function findSite(s: GameState, kind: BuildingId, within: number, roadless = false): [number, number] | null {
+export function findSite(s: GameState, kind: BuildingId, within: number, roadless = false): [number, number] | null {
   const layout = layoutOf(s);
   const size = sizeOf(kind);
   const home = s.buildings.find((b) => b.kind === 'manor') as Building;

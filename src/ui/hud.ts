@@ -4,12 +4,13 @@ import { forecast } from '../game/campaign';
 import { CHALLENGES } from '../game/challenges';
 import { LESSON, lessonStep } from '../game/lesson';
 import { progressOf } from '../game/dailyLife';
+import { outgrown, refitLoss } from '../game/refit';
 import { spareHands } from '../game/steward';
 import { bedCount, dayOfSeason, mealsInStock, rankOf, roomFor, seasonOf, yearOf } from '../game/rules';
 import type { GameState } from '../game/types';
 import { crest, visitorCard } from './clansPanel';
 import { weatherIcon } from './scoutUi';
-import { button, each, esc, icon, meter, num, price, when } from './html';
+import { button, each, esc, icon, many, meter, num, price, when } from './html';
 import type { IconId } from '../render/icons';
 import type { PanelId, View } from './view';
 
@@ -58,12 +59,19 @@ export function goalCard(s: GameState, v: View): string {
 }
 
 /** Whoever is at the edge of the village and wants an answer, the most pressing first. */
-export function raidCard(s: GameState): string {
+export function raidCard(s: GameState, v: View): string {
   if (s.raid) {
     const def = CLANS[s.raid.clan];
     return `<div class="raid">${crest(def.name, def.colour, 34)}<div><b>${esc(def.name)} raiders ${s.raid.day > s.day ? 'arrive tomorrow' : 'are at the gate'}</b>
       <small>They want ${num(s.raid.payoff)} coins. If you do nothing they take more.</small>
       <div class="pair">${button('foe', `${icon('sword')}See the report`, { a: 'raid', cls: 'btn main' })}${button('payRaid', `Pay ${num(s.raid.payoff)}`, { off: s.coins >= s.raid.payoff ? null : 'You cannot afford their price.' })}</div></div></div>`;
+  }
+  if (!s.asIs && outgrown(s)) {
+    const { people, plots } = refitLoss(s);
+    const loss = [people ? many(people, 'person', 'people') : '', plots ? many(plots, 'plot') : ''].filter(Boolean).join(' and ');
+    return `<div class="raid">${crest(s.clanName, s.clanColour, 34)}<div><b>This village is built to the old rules</b>
+      <small>Villages are smaller now. Fitting yours to the new rules gives up ${loss} and the buildings you cannot staff. Coins, rank, study, provinces, captains, heroes and gear all stay.</small>
+      <div class="pair">${button('refit', v.sure === 'refit' ? 'Tap again to fit it' : 'Fit to the new rules', { cls: 'btn main' })}${button('asIs', 'Keep as it is')}</div></div></div>`;
   }
   if (s.visitor) return visitorCard(s);
   if (!s.challenge) return '';

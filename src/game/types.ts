@@ -546,6 +546,8 @@ export interface GameState {
   lesson: number | null;
   settings: Settings;
   auto: AutoPlan;
+  /** The player chose to keep a village larger than today's rules allow. */
+  asIs: boolean;
 }
 
 /** What a player command returns: the next state, or why nothing happened. */

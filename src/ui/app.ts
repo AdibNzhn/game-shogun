@@ -16,8 +16,9 @@ import {
 import { BUILDINGS, CLAN_COLOURS, MELAYU_IDS, TECH_IDS } from '../game/data';
 import { COMPANIONS, giftText, HEROES } from '../game/heroes';
 import { advanceLesson, lessonOver, lessonStep, newLesson } from '../game/lesson';
+import { refit } from '../game/refit';
 import { seasonOf, united } from '../game/rules';
-import { deserialise, draftOf, dropLesson, loadLocal, newGame, newGamePlus, saveLocal, serialise } from '../game/state';
+import { deserialise, draftOf, dropLesson, keepBefore, loadBefore, loadLocal, newGame, newGamePlus, saveLocal, serialise } from '../game/state';
 import { employ, runSteward } from '../game/steward';
 import type { AutoJob, BattleCause, BattleEvent, BuildingId, CropId, ExpeditionId, FormationId, GameState, HeroId, GearSlot, GoodId, RecipeId, Result, TechId } from '../game/types';
 import { advanceVillage, STEP } from '../game/villageSim';
@@ -503,6 +504,9 @@ export class App {
       case 'copySave': this.copySave(); break;
       case 'readSave': if (this.sure('readSave')) this.readSave(); break;
       case 'newPlus': if (s.lesson === null && united(s) && this.sure('newPlus')) this.replace(newGamePlus(s)); break;
+      case 'refit': if (this.sure('refit')) this.refit(); break;
+      case 'asIs': this.state = this.before = { ...s, asIs: true }; this.toast('It stays as it is. You can change your mind in Setup.', 'good'); this.save(); break;
+      case 'unfit': if (this.sure('unfit')) this.unfit(); break;
       case 'newGame': if (this.sure('newGame')) { this.replace(newGame(freshSeed())); this.openStart('clan'); } break;
       case 'lessons': this.save(); this.learn(); break;
       case 'skipLesson': if (this.sure('skipLesson')) this.leaveLesson(); break;
@@ -576,11 +580,31 @@ export class App {
 
   private replace(next: GameState): void {
     this.state = this.before = next;
-    const { canSave, speed } = this.view;
-    Object.assign(this.view, newView(), { canSave, speed });
+    const { canSave, speed, canUnfit } = this.view;
+    Object.assign(this.view, newView(), { canSave, speed, canUnfit });
     this.applySettings();
     this.village.centreOn(40, 42);
     this.save();
+  }
+
+  /** Make an older village smaller, keeping a copy to go back to. */
+  private refit(): void {
+    const old = this.state;
+    const r = refit(old);
+    if (!r.ok) return this.toast(r.why, 'bad');
+    const kept = keepBefore(old);
+    this.replace(r.state);
+    this.view.canUnfit = kept;
+    this.toast(kept ? 'The village fits its rank. The old one can be brought back in Setup.' : 'The village fits its rank.', 'good');
+  }
+
+  private unfit(): void {
+    const old = loadBefore();
+    if (!old) return this.toast('The old village could not be found.', 'bad');
+    this.replace({ ...old, asIs: true });
+    keepBefore(null);
+    this.view.canUnfit = false;
+    this.toast('Your old village is back.', 'good');
   }
 
   private copySave(): void {
@@ -825,7 +849,7 @@ export class App {
     render(this.at('dock'), dock(s, v, TECH_IDS.some((t) => studyProblem(s, t) === null)));
     render(this.at('goal'), goalCard(s, v));
     render(this.at('auto'), autoButton(s, v.panel === 'auto'));
-    render(this.at('raid'), v.panel || this.seen.track ? '' : raidCard(s));
+    render(this.at('raid'), v.panel || this.seen.track ? '' : raidCard(s, v));
     this.map.draw(s, this.village.viewCorners());
     const panel = this.at('panel');
     panel.hidden = v.panel === null;

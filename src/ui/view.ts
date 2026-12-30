@@ -1,4 +1,5 @@
 /** What the interface is showing. Never saved. */
+import { hasBefore } from '../game/state';
 import type { BuildingId, ExpeditionId, GameState, GearSlot, TechId } from '../game/types';
 import type { RankingId } from '../game/rankings';
 import type { Sprite, SpriteAtlas } from '../render/spriteAtlas';
@@ -39,11 +40,13 @@ export interface View {
   speed: number;
   /** False when the browser will not store saves. */
   canSave: boolean;
+  /** True while a copy of the village from before it was made smaller is kept. */
+  canUnfit: boolean;
 }
 
 export const newView = (): View => ({
   panel: null, trail: [], tool: { kind: 'none' }, building: null, villager: null, buildTab: 'farm', peopleTab: 'all', rankBy: 'strength', shown: 40, almanacTab: 'guide',
-  tech: null, clan: null, foe: 'challenge', site: null, party: [], slot: null, sure: null, saveText: null, news: [], goalOpen: true, speed: 1, canSave: true,
+  tech: null, clan: null, foe: 'challenge', site: null, party: [], slot: null, sure: null, saveText: null, news: [], goalOpen: true, speed: 1, canSave: true, canUnfit: hasBefore(),
 });
 
 export interface Page {
