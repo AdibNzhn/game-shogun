@@ -93,7 +93,7 @@ describe('pathfinding', () => {
 describe('village', () => {
   it('runs rice through the mill to a paying traveller, and never edits the old state', () => {
     let s = rich(newGame(5));
-    for (const k of ['paddy', 'paddy', 'mill', 'teaShop', 'house', 'house'] as BuildingId[]) s = place(s, k);
+    for (const k of ['paddy', 'paddy', 'mill', 'teaShop', 'house', 'house', 'house', 'house', 'house'] as BuildingId[]) s = place(s, k);
     for (let i = 0; i < 4; i++) s = ok(welcomeSettler(s));
     const posts = s.buildings.filter((b) => BUILDINGS[b.kind].workers);
     posts.forEach((b, i) => { s = ok(assign(s, s.villagers[i].id, b.id)); });

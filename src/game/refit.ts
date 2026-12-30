@@ -8,13 +8,11 @@ import { employ, findSite } from './steward';
 import type { Building, BuildingId, GameState, Result } from './types';
 import { HIGHWAY_Y, HOME_PLOT, layoutOf, Overlay, PLOTS_ACROSS, plotOf, sizeOf, startingTiles, tileAt, tileX, tileY, WORLD } from './world';
 
-/** What a full village of fifty can keep running. Smaller ones keep a share. */
+/** What a full village of a hundred can keep running. Smaller ones keep a share. */
 const ENOUGH: Partial<Record<BuildingId, number>> = {
-  paddy: 13, field: 4, mill: 3, teaShop: 3, lumberCamp: 2, sawmill: 2, mine: 1, smithy: 1, brewery: 1, inn: 1, armory: 1, market: 1,
-  studyHall: 1, stable: 1, shrine: 1, dojo: 3, storehouse: 2, watchtower: 2,
+  paddy: 26, field: 9, mill: 6, teaShop: 6, lumberCamp: 4, sawmill: 3, mine: 2, smithy: 2, brewery: 2, inn: 2, armory: 2, market: 2,
+  studyHall: 2, stable: 1, shrine: 2, dojo: 3, storehouse: 4, watchtower: 4,
 };
-/** What the plots cost when there were eight to buy. */
-const PAID = [400, 900, 1600, 2600, 4000, 6000, 9000, 13000];
 
 const landOf = (s: GameState): number => s.plots.filter(Boolean).length;
 const landFor = (s: GameState): number => Math.min(PLOT_COSTS.length, RANKS[rankOf(s.renown)].plots) + 1;
@@ -33,11 +31,16 @@ const inPlots = (b: Building, plots: boolean[]): boolean => {
   return plots[plotOf(b.x, b.y)] && plots[plotOf(b.x + last, b.y)] && plots[plotOf(b.x, b.y + last)] && plots[plotOf(b.x + last, b.y + last)];
 };
 
-/** The home plot and the busiest plots beside it, as many as the rank allows. */
+/** The home plot and the busiest plots joined to it, as many as the rank allows. */
 function bestPlots(s: GameState): boolean[] {
   const busy = (p: number): number => s.buildings.filter((b) => plotOf(b.x, b.y) === p).length;
-  const beside = [HOME_PLOT - 1, HOME_PLOT + 1, HOME_PLOT - PLOTS_ACROSS, HOME_PLOT + PLOTS_ACROSS].filter((p) => s.plots[p]);
-  const keep = new Set([HOME_PLOT, ...beside.sort((a, b) => busy(b) - busy(a)).slice(0, landFor(s) - 1)]);
+  const joined = (a: number, b: number): boolean => Math.abs((a % PLOTS_ACROSS) - (b % PLOTS_ACROSS)) + Math.abs(Math.floor(a / PLOTS_ACROSS) - Math.floor(b / PLOTS_ACROSS)) === 1;
+  const keep = new Set([HOME_PLOT]);
+  while (keep.size < landFor(s)) {
+    const next = s.plots.flatMap((open, p) => (open && !keep.has(p) && [...keep].some((k) => joined(k, p)) ? [p] : [])).sort((a, b) => busy(b) - busy(a))[0];
+    if (next === undefined) break;
+    keep.add(next);
+  }
   return s.plots.map((_, i) => keep.has(i));
 }
 
@@ -49,8 +52,11 @@ function choose(kind: BuildingId, all: Building[], plots: boolean[], home: Build
   if (beds) {
     let have = BUILDINGS.manor.beds ?? 0;
     count = 0;
-    while (have < people && count < all.length) have += beds + ranked[count++] - 1;
-  } else if (ENOUGH[kind] !== undefined) count = Math.min(all.length, Math.ceil((ENOUGH[kind] as number) * Math.min(1, people / 50)));
+    while (have < people && count < all.length) {
+      have += beds;
+      count++;
+    }
+  } else if (ENOUGH[kind] !== undefined) count = Math.min(all.length, Math.ceil((ENOUGH[kind] as number) * Math.min(1, people / 100)));
   else return all.filter((b) => inPlots(b, plots));
   const left = [...all].sort((a, b) => Number(inPlots(b, plots)) - Number(inPlots(a, plots)) || away(a, home) - away(b, home));
   const kept: Building[] = [];
@@ -116,7 +122,7 @@ export function refit(state: GameState): Result {
   }
 
   s = draftOf(s);
-  for (let owned = landOf(s) - 1; owned > landFor(s) - 1; owned--) s.coins += PAID[owned - 1];
+  for (let owned = landOf(s) - 1; owned > landFor(s) - 1; owned--) s.coins += PLOT_COSTS[owned - 1];
   s.plots = plots;
   s.layoutRev++;
   // Good buildings left outside the fence are carried in, or paid for when there is no spot.

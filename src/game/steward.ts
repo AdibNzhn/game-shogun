@@ -102,9 +102,10 @@ const JOBS: Record<AutoJob, (d: Desk) => void> = {
   },
   build: raise,
   upgrade(d) {
-    const cramped = bedCount(d.s) < roomFor(d.s);
-    const worth = d.s.buildings.filter((b) => b.level < MAX_LEVEL && (BUILDINGS[b.kind].workers > 0 || (b.kind === 'house' && cramped) || b.kind === 'storehouse'));
-    worth.sort((a, b) => a.level - b.level || b.earned - a.earned || a.id - b.id);
+    const worth = d.s.buildings.filter((b) => b.level < MAX_LEVEL && (BUILDINGS[b.kind].workers > 0 || b.kind === 'house' || b.kind === 'storehouse'));
+    // Homes wait until the workplaces are two levels ahead.
+    const turn = (b: Building): number => b.level + (b.kind === 'house' ? 2 : 0);
+    worth.sort((a, b) => turn(a) - turn(b) || b.earned - a.earned || a.id - b.id);
     const b = worth.find((o) => {
       const price = command.upgradePrice(o);
       // Planks are wanted for new buildings first.

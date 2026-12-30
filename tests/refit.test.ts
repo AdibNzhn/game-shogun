@@ -13,7 +13,7 @@ function old(): GameState {
   Object.assign(s, { renown: 5000, coins: 5000 });
   s.stock.rice = 3000;
   s.plots = s.plots.map(() => true);
-  const kinds: BuildingId[] = ['house', 'paddy', 'house', 'field', 'mill', 'teaShop', 'house', 'sawmill', 'dojo', 'paddy'];
+  const kinds: BuildingId[] = ['house', 'paddy', 'house', 'field', 'mill', 'teaShop', 'house', 'sawmill', 'dojo', 'paddy', 'house'];
   let n = 0;
   for (let y = 4; y < 78; y += 4) {
     for (let x = 2; x < 78; x += 5) {
@@ -25,7 +25,7 @@ function old(): GameState {
   }
   // The only smithy stands in a far corner.
   s.buildings.push({ ...newBuilding(s.nextId++, 'smithy', 79, 79), level: 4 });
-  while (s.villagers.length < 160) s.villagers.push(newVillager(s, s.buildings[0].id, 70, 70));
+  while (s.villagers.length < 260) s.villagers.push(newVillager(s, s.buildings[0].id, 70, 70));
   s.villagers.slice(0, 8).forEach((v) => { v.squad = true; });
   s.villagers[8].hero = 'damak';
   s.villagers[9].gear.weapon = 'longBow';
@@ -43,7 +43,7 @@ describe('fitting an old village to the new rules', () => {
     const before = old();
     const copy = serialise(before);
     expect(outgrown(before)).toBe(true);
-    expect(refitLoss(before)).toEqual({ people: 110, plots: 5 });
+    expect(refitLoss(before)).toEqual({ people: 160, plots: 0 });
     const r = refit(before);
     if (!r.ok) throw new Error(r.why);
     const s = r.state;
@@ -54,8 +54,18 @@ describe('fitting an old village to the new rules', () => {
     expect(s.villagers.filter((v) => v.squad)).toHaveLength(8);
     expect(s.villagers.some((v) => v.hero === 'damak')).toBe(true);
     expect([s.renown, s.techs, s.day]).toEqual([before.renown, before.techs, before.day]);
-    expect(s.coins).toBeGreaterThan(before.coins + 34600);
+    expect(s.coins).toBeGreaterThan(before.coins);
     expect(bedCount(s)).toBeGreaterThanOrEqual(s.villagers.length);
+  });
+
+  it('hands back land above its rank, for what it cost', () => {
+    const before = { ...old(), renown: 700, coins: 0 };
+    expect(refitLoss(before).plots).toBe(3);
+    const r = refit(before);
+    if (!r.ok) throw new Error(r.why);
+    expect(r.state.plots.filter(Boolean)).toHaveLength(6);
+    expect(r.state.coins).toBeGreaterThan(6000 + 9000 + 13000);
+    expect(r.state.buildings.every((b) => r.state.plots[plotOf(b.x, b.y)])).toBe(true);
   });
 
   it('stands on its own land, with the best buildings and enough of each trade', () => {
@@ -74,10 +84,10 @@ describe('fitting an old village to the new rules', () => {
       }
     }
     const count = (k: BuildingId): number => s.buildings.filter((b) => b.kind === k).length;
-    expect([count('paddy'), count('mill'), count('dojo'), count('smithy')]).toEqual([13, 3, 3, 1]);
+    expect([count('paddy'), count('mill'), count('dojo'), count('smithy')]).toEqual([26, 6, 3, 1]);
     expect(s.buildings.find((b) => b.kind === 'smithy')?.level).toBe(4);
     const levels = (v: GameState): number[] => v.buildings.filter((b) => b.kind === 'paddy').map((b) => b.level).sort((a, b) => b - a);
-    expect(levels(s)).toEqual(levels(before).slice(0, 13));
+    expect(levels(s)).toEqual(levels(before).slice(0, 26));
     for (let i = 0; i < s.tiles.length; i++) if (taken.has(i)) expect(s.tiles[i]).not.toBe(Overlay.road);
   });
 

@@ -74,7 +74,7 @@ const goods = (coins: number, wood = 0, planks = 0, iron = 0, tools = 0): Buildi
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   manor: { name: 'Manor', role: 'civic', note: 'The seat of your clan. Stores goods and houses the first families.', size: 2, cost: goods(0), workers: 0, stat: 'wit', max: 1, beds: 4, storage: 80, charm: { value: 2, radius: 3 } },
-  house: { name: 'Farmhouse', role: 'home', note: 'Beds for two. Tired villagers walk home to rest.', size: 2, cost: goods(90, 8), workers: 0, stat: 'might', beds: 2 },
+  house: { name: 'Farmhouse', role: 'home', note: 'A home for one. Its owner walks back to rest, and rests faster in a finer house.', size: 2, cost: goods(60, 6), workers: 0, stat: 'might', beds: 1 },
   paddy: { name: 'Rice paddy', role: 'raw', note: 'Rice, sown again after every harvest. Grows faster beside the river.', size: 2, cost: goods(50, 2), workers: 1, stat: 'might' },
   field: { name: 'Dry field', role: 'raw', note: 'Pick a crop: buckwheat, soybeans or tea.', size: 2, cost: goods(45, 2), workers: 1, stat: 'might' },
   lumberCamp: { name: 'Lumber camp', role: 'raw', note: 'Must stand within three tiles of woodland.', size: 2, cost: goods(70, 0), workers: 1, stat: 'might', gathers: { good: 'wood', qty: 2, seconds: 2.5, near: 'forest' } },
@@ -98,8 +98,8 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   lantern: { name: 'Stone lantern', role: 'decor', note: 'Lights the road for shoppers after dark.', size: 1, cost: goods(36), workers: 0, stat: 'might', charm: { value: 1.5, radius: 2 } },
 };
 export const BUILDING_IDS = keys(BUILDINGS);
-/** A village is small, so every pair of hands does half as much again. */
-export const HANDS = 1.4;
+/** A village is small, so every pair of hands does a little more. */
+export const HANDS = 1.1;
 export const MAX_LEVEL = 5;
 export const ROAD_COST = 4;
 export const BRIDGE_COST = 30;
@@ -243,15 +243,14 @@ export const PATRONS = ['Abbess of the Reed Temple', 'Ferryman Goro', 'Widow at 
 
 export const RANKS: RankDef[] = [
   { name: 'Hamlet', renown: 0, squads: 3, plots: 0, people: 12 },
-  { name: 'Village', renown: 60, squads: 4, plots: 1, people: 18 },
-  { name: 'Post town', renown: 220, squads: 5, plots: 2, people: 25 },
-  { name: 'Market town', renown: 600, squads: 6, plots: 2, people: 32 },
-  { name: 'Castle town', renown: 1400, squads: 7, plots: 3, people: 40 },
-  { name: 'Great domain', renown: 3000, squads: 8, plots: 3, people: 50 },
+  { name: 'Village', renown: 60, squads: 4, plots: 1, people: 20 },
+  { name: 'Post town', renown: 220, squads: 5, plots: 3, people: 35 },
+  { name: 'Market town', renown: 600, squads: 6, plots: 5, people: 50 },
+  { name: 'Castle town', renown: 1400, squads: 7, plots: 7, people: 75 },
+  { name: 'Great domain', renown: 3000, squads: 8, plots: 8, people: 100 },
 ];
 /** Coins for the first, second … extra plot. */
-/** Three plots besides the first are plenty for fifty people. */
-export const PLOT_COSTS = [400, 1200, 3000];
+export const PLOT_COSTS = [400, 900, 1600, 2600, 4000, 6000, 9000, 13000];
 
 export const EXPEDITIONS: Record<ExpeditionId, ExpeditionDef> = {
   bambooPath: { name: 'Bamboo path', note: 'A day in the grove behind the village.', days: 1, danger: 0.05, rank: 0, loot: { wood: 14, buckwheat: 6 }, coins: [20, 60], finds: ['strawCoat', 'bambooSpear'] },

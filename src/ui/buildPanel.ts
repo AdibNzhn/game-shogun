@@ -32,5 +32,5 @@ export function buildPanel(p: Page): string {
       return button('place', `<span class="pic">${thumb(p, id)}</span><span class="txt"><b>${esc(def.name)}</b><small>${esc(def.note)}</small>${
         lock ? `<em>${esc(lock)}</em>` : `<span class="costs">${price(s, buildPrice(s, id))}</span>`}</span>`, { a: id, cls: 'card', off: lock });
     })}</div>
-    <p class="hint">${landLeft(s) ? `New land costs ${plotCost(s)} coins. Tap a misty plot at the edge of the village to claim it.` : 'You have all the land a village this size can look after.'}</p>`;
+    <p class="hint">${landLeft(s) ? `New land costs ${plotCost(s)} coins. Tap a misty plot at the edge of the village to claim it.` : 'All the land in the valley is yours.'}</p>`;
 }

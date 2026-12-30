@@ -239,7 +239,7 @@ export function demolish(state: GameState, id: number): Result {
   if (!b) return no('That building is gone.');
   if (b.kind === 'manor') return no('You cannot pull down the manor.');
   const beds = BUILDINGS[b.kind].beds;
-  if (beds && bedCount(state) - beds - b.level + 1 < state.villagers.length) return no('People live there. Build other beds first.');
+  if (beds && bedCount(state) - beds < state.villagers.length) return no('People live there. Build other beds first.');
   const s = draftOf(state);
   s.buildings = s.buildings.filter((o) => o.id !== id);
   const cost = BUILDINGS[b.kind].cost;
@@ -258,7 +258,7 @@ function rehouse(s: GameState): void {
   const free = new Map<number, number>();
   for (const b of s.buildings) {
     const beds = BUILDINGS[b.kind].beds;
-    if (beds) free.set(b.id, beds + b.level - 1);
+    if (beds) free.set(b.id, beds);
   }
   const homeless: Villager[] = [];
   for (const v of s.villagers) {
@@ -321,7 +321,7 @@ export function setRecipe(state: GameState, id: number, recipe: RecipeId | null)
 
 // ---------------------------------------------------------------- land
 
-/** Land the village may still claim: none once it has as much as fifty people can use. */
+/** True while there is land the village has yet to claim. */
 export const landLeft = (state: GameState): boolean => state.plots.filter(Boolean).length <= PLOT_COSTS.length;
 
 export const plotCost = (state: GameState): number => PLOT_COSTS[Math.min(PLOT_COSTS.length - 1, state.plots.filter(Boolean).length - 1)];
@@ -335,7 +335,7 @@ export function plotProblem(state: GameState, plot: number): string | null {
   const extra = state.plots.filter(Boolean).length - 1;
   if (extra >= RANKS[rankOf(state.renown)].plots) {
     const next = RANKS.find((r) => r.plots > extra);
-    return next ? `You must be a ${next.name.toLowerCase()} (${next.renown} renown) to claim more land.` : `${extra + 1} plots are all a village this size can look after.`;
+    return next ? `You must be a ${next.name.toLowerCase()} (${next.renown} renown) to claim more land.` : 'There is no more land.';
   }
   return state.coins < plotCost(state) ? `This plot costs ${plotCost(state)} coins.` : null;
 }

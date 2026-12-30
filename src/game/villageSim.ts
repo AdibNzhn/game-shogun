@@ -199,7 +199,7 @@ function moveVillager(sim: Sim, v: Villager, dt: number): void {
     case 'rest': {
       const home = sim.byId.get(v.homeId);
       const link = sim.l.links.get(v.homeId);
-      const comfort = 1 + (link ? link.bonus.recovery + Math.min(0.4, link.charm * 0.03) : 0) + ((home?.level ?? 1) - 1) * 0.15;
+      const comfort = 1 + (link ? link.bonus.recovery + Math.min(0.4, link.charm * 0.03) : 0) + ((home?.level ?? 1) - 1) * 0.25;
       v.stamina += (dt * 100 * comfort * (s.hungry ? 0.6 : 1)) / 13;
       if (v.stamina >= 100) {
         v.stamina = 100;

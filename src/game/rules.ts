@@ -27,7 +27,7 @@ export function bedCount(state: GameState): number {
   let beds = 0;
   for (const b of state.buildings) {
     const own = BUILDINGS[b.kind].beds;
-    if (own) beds += own + b.level - 1;
+    if (own) beds += own;
   }
   return beds;
 }

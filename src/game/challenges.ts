@@ -137,7 +137,7 @@ export function arm(v: Villager): void {
 function freeBed(s: GameState): number {
   for (const b of s.buildings) {
     const { beds } = BUILDINGS[b.kind];
-    if (beds && s.villagers.filter((v) => v.homeId === b.id).length < beds + b.level - 1) return b.id;
+    if (beds && s.villagers.filter((v) => v.homeId === b.id).length < beds) return b.id;
   }
   return (s.buildings.find((b) => b.kind === 'manor') as { id: number }).id;
 }
