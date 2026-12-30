@@ -42,6 +42,7 @@ import { button, each, esc, many, price, render } from './html';
 import { dock, goalCard, raidCard, toolBar, topBar } from './hud';
 import { Minimap } from './minimap';
 import { doing, peoplePanel, villagerPanel } from './peoplePanel';
+import { storesPanel } from './storesPanel';
 import { journeysPanel, studyPanel, tradePanel } from './tradePanels';
 import { newView } from './view';
 import type { Page, PanelId, View } from './view';
@@ -50,6 +51,7 @@ const PANELS: Record<PanelId, { title: string; html: (p: Page) => string; wide?:
   build: { title: 'Build', html: buildPanel },
   people: { title: 'People', html: peoplePanel },
   trade: { title: 'Trade', html: tradePanel },
+  stores: { title: 'Stores', html: storesPanel },
   study: { title: 'Study', html: studyPanel, wide: true },
   journeys: { title: 'Trips', html: journeysPanel },
   clans: { title: 'Clans', html: clansPanel, wide: true },
@@ -414,6 +416,9 @@ export class App {
       case 'peopleTab': view.peopleTab = a as View['peopleTab']; view.shown = 40; break;
       case 'folk': view.folk = view.folk === a ? null : a; break;
       case 'rankBy': view.rankBy = a as View['rankBy']; view.shown = 40; break;
+      case 'good': view.good = view.good === a ? null : a as View['good']; break;
+      case 'armoury': view.peopleTab = 'gear'; view.shown = 40; this.open('people'); break;
+      case 'chronicle': view.almanacTab = 'chronicle'; this.open('almanac'); break;
       case 'almanacTab': view.almanacTab = a as View['almanacTab']; break;
       case 'more': view.shown += 40; break;
 

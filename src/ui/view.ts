@@ -1,10 +1,10 @@
 /** What the interface is showing. Never saved. */
 import { hasBefore } from '../game/state';
-import type { BuildingId, ExpeditionId, GameState, GearSlot, TechId } from '../game/types';
+import type { BuildingId, ExpeditionId, GameState, GearSlot, GoodId, TechId } from '../game/types';
 import type { RankingId } from '../game/rankings';
 import type { Sprite, SpriteAtlas } from '../render/spriteAtlas';
 
-export type PanelId = 'build' | 'people' | 'trade' | 'study' | 'journeys' | 'clans' | 'almanac' | 'settings' | 'auto' | 'foe' | 'building' | 'villager';
+export type PanelId = 'build' | 'people' | 'trade' | 'stores' | 'study' | 'journeys' | 'clans' | 'almanac' | 'settings' | 'auto' | 'foe' | 'building' | 'villager';
 export type Tool = { kind: 'none' } | { kind: 'build'; id: BuildingId } | { kind: 'road' } | { kind: 'clear' } | { kind: 'move'; id: number | null };
 export type BuildTab = 'farm' | 'work' | 'shop' | 'town' | 'garden';
 export type AlmanacTab = 'goods' | 'combos' | 'war' | 'heroes' | 'gear' | 'chronicle' | 'guide';
@@ -30,6 +30,8 @@ export interface View {
   folk: string | null;
   shown: number;
   almanacTab: AlmanacTab;
+  /** The good whose story is open in the stores. */
+  good: GoodId | null;
   tech: TechId | null;
   clan: string | null;
   /** The map of Japan is shrunk to show all of it. */
@@ -54,7 +56,7 @@ export interface View {
 
 export const newView = (): View => ({
   panel: null, trail: [], tool: { kind: 'none' }, flip: false, building: null, villager: null, buildTab: 'farm', peopleTab: 'all', rankBy: 'strength', allWaiting: false, folk: null, shown: 40, almanacTab: 'guide',
-  tech: null, clan: null, whole: false, foe: 'challenge', site: null, party: [], slot: null, sure: null, saveText: null, news: [], goalOpen: true, speed: 1, canSave: true, canUnfit: hasBefore(),
+  good: null, tech: null, clan: null, whole: false, foe: 'challenge', site: null, party: [], slot: null, sure: null, saveText: null, news: [], goalOpen: true, speed: 1, canSave: true, canUnfit: hasBefore(),
 });
 
 export interface Page {

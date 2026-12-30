@@ -20,16 +20,19 @@ export function topBar(s: GameState, v: View): string {
   const rank = rankOf(s.renown);
   const next = RANKS[rank + 1];
   const share = next ? (s.renown - RANKS[rank].renown) / (next.renown - RANKS[rank].renown) : 1;
-  const chip = (id: IconId, text: string, label: string, bad = false): string => `<li class="${bad ? 'bad' : ''}" title="${label}">${icon(id, label)}<b>${text}</b></li>`;
+  /** Every figure opens the page about it. Only the Stores key lights up for the stores, not three at once. */
+  const chip = (id: IconId, text: string, label: string, act: string, a?: PanelId, bad = false): string =>
+    `<li class="${[bad ? 'bad' : '', id === 'renown' ? 'fame' : ''].join(' ').trim()}" title="${label}">${button(act, `${icon(id)}<b>${text}</b>`, { a, cls: 'chipkey', label: `${label}: ${text}`, on: a && a !== 'stores' ? v.panel === a : undefined })}</li>`;
   const hour = Math.floor(s.hour);
   return `
     <div class="crest">${crest(s.clanName, s.clanColour, 34)}<span><b>${esc(s.clanName)}</b><small>${RANKS[rank].name}</small>${meter(share, 'gold', next ? `${Math.floor(s.renown)} of ${next.renown} renown` : 'Highest rank')}</span></div>
     <ul class="noren">
-      ${chip('coins', num(s.coins), 'Coins')}
-      ${chip('food', num(mealsInStock(s)), 'Meals in the store', s.hungry || mealsInStock(s) < s.villagers.length)}
-      ${chip('people', `${s.villagers.length}/${Math.min(bedCount(s), roomFor(s))}`, 'Villagers, and how many there is room for')}
-      ${chip('insight', num(s.insight), 'Insight')}
-      ${chip('renown', num(s.renown), 'Renown')}
+      ${chip('coins', num(s.coins), 'Coins', 'panel', 'stores')}
+      ${chip('food', num(mealsInStock(s)), 'Meals in the store', 'panel', 'stores', s.hungry || mealsInStock(s) < s.villagers.length)}
+      ${chip('people', `${s.villagers.length}/${Math.min(bedCount(s), roomFor(s))}`, 'Villagers, and how many there is room for', 'panel', 'people')}
+      ${chip('insight', num(s.insight), 'Insight', 'panel', 'study')}
+      ${chip('renown', num(s.renown), 'Renown', 'chronicle')}
+      <li class="all" title="Everything in the store">${button('panel', `${icon('trade')}<b>Stores</b>`, { a: 'stores', cls: 'chipkey', on: v.panel === 'stores' })}</li>
     </ul>
     <div class="clock">
       <span class="date">${icon(weatherIcon(forecast(s)), 'Weather')}<span><b class="cap">${seasonOf(s.day)} ${dayOfSeason(s.day)}</b><small>Year ${yearOf(s.day)}, ${hour % 12 || 12}${hour < 12 ? ' am' : ' pm'}</small></span></span>

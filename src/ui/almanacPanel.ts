@@ -1,14 +1,14 @@
 /** The encyclopedia and the settings page. */
-import { BUILDING_IDS, BUILDINGS, CLAN_COLOURS, CLANS, COMBOS, CROP_IDS, CROPS, farUnit, FINAL_YEAR, FOLKS, FORMATION_IDS, FORMATIONS, GEAR, GEAR_IDS, GOOD_IDS, GOODS, keys, MELAYU_IDS, RANKS, RECIPE_IDS, RECIPES, ridesElephants, SKILLS, TERRAINS, TRAVELLER_KINDS, TRAVELLERS, UNIT_CLASSES, UNITS, WEATHER_IDS, WEATHERS } from '../game/data';
+import { BUILDINGS, CLAN_COLOURS, CLANS, COMBOS, farUnit, FINAL_YEAR, FOLKS, FORMATION_IDS, FORMATIONS, GEAR, GEAR_IDS, GOOD_IDS, GOODS, keys, MELAYU_IDS, RANKS, ridesElephants, SKILLS, TERRAINS, TRAVELLER_KINDS, TRAVELLERS, UNIT_CLASSES, UNITS, WEATHER_IDS, WEATHERS } from '../game/data';
 import { ROYAL_FRIENDS } from '../game/campaign';
 import { effectText } from './scoutUi';
 import { CHALLENGE_IDS, CHALLENGES } from '../game/challenges';
 import { outgrown } from '../game/refit';
 import { giftText, HERO_IDS, HEROES, TIER_LEVELS } from '../game/heroes';
 import { united as allUnited, scoreOf, yearOf, dayOfSeason, seasonOf } from '../game/rules';
-import type { GoodId } from '../game/types';
 import { button, each, esc, good, num, tabs, when } from './html';
 import { gearFacts } from './peoplePanel';
+import { goodFacts } from './storesPanel';
 import { picture } from './view';
 import type { Page } from './view';
 
@@ -32,17 +32,11 @@ const guide = (): string => `
   <h3>Tanah Melayu</h3><p>The Clans panel has a second map: eleven states across the sea, far stronger than anyone at home. You may attack any of them on any day, and losing costs little but tired captains. Or be their friend: they receive envoys from a market town, their gifts are dear, and at relation 60 each state sends you one of its finest people. Melaka is stronger for every state you have neither beaten nor befriended, and receives friends once you have settled with ${ROYAL_FRIENDS} of the others.</p>
   <h3>History</h3><p>The provinces and their leaders are real, and so are the coasts on the map. The rest is play: these people did not all live at one time, their levels say nothing about who was greater, and the village, the other heroes and the challengers are invented. The coasts come from Natural Earth, which is free for everyone to use.</p>
   <h3>The long view</h3><p>The chronicle is judged at the end of year ${FINAL_YEAR}, but the village goes on. Unite every province to open the next cycle, where rivals are stronger and your two best villagers come with you.</p>
-  <h3>Keys</h3><p>Arrow keys or WASD move the view, plus and minus zoom, Space pauses, 1 to 3 set the speed, R turns a building to face the other way, Escape puts the tool away.</p>
+  <h3>Keys</h3><p>The figures along the top are buttons too: Stores shows every good you own. Arrow keys or WASD move the view, plus and minus zoom, Space pauses, 1 to 3 set the speed, R turns a building to face the other way, Escape puts the tool away.</p>
   <h3>Auto</h3><p>The Auto button under the goal hands the village to a steward. Choose which jobs to give away and how many coins to keep.</p>
   <h3>Mouse</h3><p>Left click builds or selects. Right click puts the tool away and goes back to the plain map. Drag to move the view.</p>`;
 
-const goods = (): string => `<ul class="rows">${each(GOOD_IDS, (g) => {
-  const recipe = RECIPE_IDS.find((r) => RECIPES[r].output === g);
-  const crop = CROP_IDS.find((c) => CROPS[c].good === g);
-  const sold = BUILDING_IDS.filter((b) => BUILDINGS[b].sells?.includes(g)).map((b) => BUILDINGS[b].name.toLowerCase());
-  const from = recipe ? `Made at the ${BUILDINGS[RECIPES[recipe].at].name.toLowerCase()} from ${(Object.keys(RECIPES[recipe].inputs) as GoodId[]).map((x) => `${RECIPES[recipe].inputs[x]} ${GOODS[x].name.toLowerCase()}`).join(' and ')}.` : crop ? `Grown in a ${CROPS[crop].wet ? 'rice paddy' : 'dry field'}.` : '';
-  return `<li><span>${good(g)}<b>${esc(GOODS[g].name)}</b><small>${esc(GOODS[g].note)} ${esc(from)} ${sold.length ? `Sold at the ${esc(sold.join(', '))}.` : ''}</small></span><b>${GOODS[g].price}</b></li>`;
-})}</ul><h3>Who buys</h3><ul class="rows">${each(TRAVELLER_KINDS, (k) => `<li><span><b>${esc(TRAVELLERS[k].name)}</b><small>Carries ${TRAVELLERS[k].purse[0]} to ${TRAVELLERS[k].purse[1]} coins</small></span><span class="costs">${TRAVELLERS[k].wants.map(good).join('')}</span></li>`)}</ul>`;
+const goods = (): string => `<ul class="rows">${each(GOOD_IDS, (g) => `<li><span>${good(g)}<b>${esc(GOODS[g].name)}</b><small>${esc(goodFacts(g))}</small></span><b>${GOODS[g].price}</b></li>`)}</ul><h3>Who buys</h3><ul class="rows">${each(TRAVELLER_KINDS, (k) => `<li><span><b>${esc(TRAVELLERS[k].name)}</b><small>Carries ${TRAVELLERS[k].purse[0]} to ${TRAVELLERS[k].purse[1]} coins</small></span><span class="costs">${TRAVELLERS[k].wants.map(good).join('')}</span></li>`)}</ul>`;
 
 const combos = (): string => `<p>Put these near each other. Distance is counted in tiles between the two.</p><ul class="rows">${each(COMBOS, (c) =>
   `<li><span><b>${esc(c.name)}</b><small>${esc(BUILDINGS[c.target].name)} with a ${esc(BUILDINGS[c.partner].name.toLowerCase())} within ${c.radius}</small></span><b>+${Math.round(c.value * 100)}% ${EFFECT[c.effect]}</b></li>`)}</ul>`;

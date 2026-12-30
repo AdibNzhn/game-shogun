@@ -48,7 +48,12 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: s
 .crest b { font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crest small { color: #cdd8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .noren { list-style: none; margin: 0; padding: 0; display: flex; gap: 3px; background: none !important; box-shadow: none !important; }
-.noren li { background: var(--indigo); box-shadow: 0 3px 0 var(--indigo-deep); padding: 13px 13px 9px 9px; display: flex; gap: 5px; align-items: center; min-height: 50px; font-size: 18px; }
+.noren li { background: var(--indigo); box-shadow: 0 3px 0 var(--indigo-deep); display: flex; min-height: 50px; font-size: 18px; }
+.chipkey { flex: 1; display: flex; gap: 5px; align-items: center; padding: 13px 13px 9px 9px; }
+.chipkey:hover { background: var(--indigo-lit); }
+.chipkey[aria-pressed=true] { background: var(--paper); color: var(--ink); }
+.noren .all b { color: var(--gold); }
+.noren .all [aria-pressed=true] b { color: inherit; }
 .noren li:nth-child(even) { min-height: 58px; }
 .noren .bad b { color: #ff9d8a; }
 .clock { display: flex; gap: 12px; align-items: center; padding: 8px 8px 6px 12px; min-height: 58px; }
@@ -89,7 +94,7 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: s
 @keyframes drop { from { transform: translateY(-14px); opacity: 0; } }
 #raid:empty { display: none; }
 #raid { position: absolute; bottom: 76px; left: 50%; translate: -50% 0; width: min(440px, 94vw); z-index: 5; }
-.raid > :first-child { flex: none; }
+.raid > :first-child:not(:only-child) { flex: none; }
 .raid { display: flex; gap: 12px; background: var(--paper); border: 4px solid var(--torii); padding: 12px; }
 .raid > div { display: grid; gap: 4px; }
 .raid b { font-size: 18px; }
@@ -188,6 +193,14 @@ button { cursor: pointer; border: 0; background: none; padding: 0; text-align: s
 .goods { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 4px 14px; }
 .goods li { display: grid; grid-template-columns: 26px 1fr auto; gap: 0 6px; align-items: center; font-size: 15px; }
 .goods .meter { grid-column: 2 / -1; height: 6px; }
+.purse { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 20px; }
+.purse li { display: flex; gap: 5px; align-items: center; }
+.shelf { list-style: none; margin: 4px 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 6px; }
+.ware { width: 100%; min-height: 48px; padding: 6px 8px; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 2px 6px; align-items: center; font-size: 15px; background: #fbf7ea; border: 2px solid var(--paper-dim); }
+.ware:hover, .ware[aria-pressed=true] { border-color: var(--torii); }
+.ware .meter { grid-column: 1 / -1; height: 6px; }
+.ware.none > :not(.meter) { opacity: .55; }
+.about { grid-column: 1 / -1; padding: 6px 10px; font-size: 15px; border-inline-start: 4px solid var(--torii); }
 .meter { display: block; height: 10px; background: rgb(43 33 37 / .22); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--leaf); }
 .meter.gold i { background: var(--gold); }
@@ -337,7 +350,11 @@ input, textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 2px 
 }
 @media (max-width: 900px) {
   .crest span { width: 84px; }
-  .noren li { padding: 11px 8px 7px 6px; font-size: 16px; }
+  .noren li { font-size: 16px; }
+  .chipkey { padding: 11px 8px 7px 6px; }
+  /* The bar under the rank tells the same story, and Stores has the number. */
+  .noren .fame, .date .i { display: none; }
+  #dock { width: 100%; }
   #top { gap: 3px; padding: 0 3px; }
   .clock { gap: 6px; padding-inline: 6px 4px; }
   .sp { min-width: 34px; }
@@ -346,12 +363,12 @@ input, textarea { width: 100%; min-height: 44px; padding: 8px 10px; border: 2px 
 @media (max-width: 760px) {
   #top { flex-wrap: wrap; justify-content: stretch; }
   .noren { order: 3; width: 100%; }
-  .noren li, .noren li:nth-child(even) { flex: 1 1 auto; justify-content: center; min-height: 36px; padding: 5px 3px; gap: 3px; }
+  .noren li, .noren li:nth-child(even) { flex: 1 1 auto; min-height: 40px; }
+  .chipkey { justify-content: center; padding: 5px 2px; gap: 3px; }
   .noren .i { width: 18px; height: 18px; }
   .crest { flex: 1; min-height: 52px; padding: 6px 8px 5px; }
   .crest span { width: auto; flex: 1; }
   .clock { min-height: 52px; padding-block: 4px; }
-  .date .i { display: none; }
   .sp { min-width: 34px; }
   #left { top: 112px; left: 6px; width: 212px; }
   #toasts { top: 112px; }
