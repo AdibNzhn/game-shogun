@@ -194,6 +194,23 @@ describe('changing the land', () => {
     expect(cut.tiles.filter((t) => t === 1).length).toBe(s.tiles.filter((t) => t === 1).length);
     expect(cut.tiles.filter((t) => t === 2).length - s.tiles.filter((t) => t === 2).length).toBe(c.trees + c.rocks);
   });
+  it('takes up a stretch of road in one go, and nothing but road', () => {
+    const base = { ...rich(newGame(21)), layoutRev: 3 };
+    const row = Array.from({ length: 8 }, (_, k) => k + 32).map((x) => tileAt(x, 46));
+    const s = ok(layRoad(base, row));
+    const laid = s.tiles.filter((t) => t === 1).length;
+    const all = Array.from({ length: WORLD * WORLD }, (_, i) => i);
+    const c = clearing(s, all, true);
+    expect([c.trees, c.rocks, c.coins]).toEqual([0, 0, 0]);
+    expect(c.roads).toBeGreaterThan(4);
+    const cut = ok(clearArea(s, all, true));
+    expect(cut.coins - s.coins).toBe(c.refund);
+    expect(cut.tiles.filter((t) => t === 1).length).toBe(laid - c.roads);
+    expect(cut.buildings).toEqual(s.buildings);
+    // The highway stays.
+    expect(clearArea(cut, all, true).ok).toBe(false);
+    expect(cut.tiles.some((t) => t === 1) || layoutOf(cut).road.some(Boolean)).toBe(true);
+  });
   it('moves a working shop with its people and goods, and the village carries on', () => {
     let s = place(place(rich(newGame(9)), 'paddy'), 'teaShop');
     const [paddy, shop] = s.buildings.slice(-2);

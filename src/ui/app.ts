@@ -318,19 +318,20 @@ export class App {
     this.paintTool();
   }
 
-  /** Drag a box over trees and rocks. A plain tap clears one tile, roads included. */
+  /** Drag a box: over trees and rocks or, when it starts on a road, over roads. A plain tap clears one tile of either. */
   private drawClearing(x: number, y: number, phase: 'start' | 'move' | 'end' | 'cancel'): void {
-    const tile = this.village.pick(x, y, layoutOf(this.state));
+    // The tree or rock in the picture counts, not the ground hidden behind it.
+    const tile = this.clearSpot(x, y);
     if (phase === 'cancel') this.stroke = null;
     else if (phase === 'start') this.stroke = tile >= 0 ? { from: tile, line: [tile] } : null;
     else if (this.stroke && tile >= 0) this.stroke.line = box(this.stroke.from, tile);
-    this.seen.hover = this.stroke && this.stroke.line.length > 1 ? tile : this.clearSpot(x, y);
+    this.seen.hover = tile;
     if (phase === 'end' && this.stroke) {
-      const { line } = this.stroke;
+      const { line } = this.stroke, roads = this.takesRoads();
       this.stroke = null;
       if (line.length === 1) return this.tap(x, y, false);
       audio.unlock();
-      this.run(clearArea(this.state, line), 'build');
+      this.run(clearArea(this.state, line, roads), 'build');
     }
     this.paintTool();
   }
@@ -932,9 +933,15 @@ export class App {
     return this.seen.hover >= 0 ? [this.seen.hover] : [];
   }
 
-  /** The trees and rocks that would go. */
+  /** A drag that began on a road takes up roads and nothing else. */
+  private takesRoads(): boolean {
+    const from = this.stroke?.from ?? this.seen.hover;
+    return from >= 0 && this.state.tiles[from] === Overlay.road;
+  }
+
+  /** What would go. */
   private marked(): { tiles: number[]; bad: boolean } {
-    const c = clearing(this.state, this.aim());
+    const c = clearing(this.state, this.aim(), this.takesRoads());
     return { tiles: c.tiles, bad: c.coins > this.state.coins };
   }
 
@@ -986,10 +993,10 @@ export class App {
       render(el, toolBar(`Move ${esc(BUILDINGS[b.kind].name.toLowerCase())}`, why ? esc(why) : coins ? `${coins} coins to fell the trees` : 'Free', why !== null, true));
     } else {
       const at = this.aim();
-      const c = clearing(s, at);
+      const c = clearing(s, at, this.takesRoads());
       const misty = !c.tiles.length && at.length > 0 && at.every((i) => !s.plots[plotOf(tileX(i), tileY(i))]);
-      const parts = [c.trees ? many(c.trees, 'tree') : '', c.rocks ? many(c.rocks, 'rock') : ''].filter(Boolean).join(', ');
-      render(el, toolBar('Clear', misty ? 'You do not own that land yet.' : parts ? `${parts}: ${c.coins} coins` : 'Tap a tree, rock or road, or drag over an area. Two fingers move the map.', misty || c.coins > s.coins, false));
+      const parts = [c.trees ? many(c.trees, 'tree') : '', c.rocks ? many(c.rocks, 'rock') : '', c.roads ? many(c.roads, 'road tile') : ''].filter(Boolean).join(', ');
+      render(el, toolBar('Clear', misty ? 'You do not own that land yet.' : parts ? `${parts}: ${c.roads ? `${c.refund} coins back` : `${c.coins} coins`}` : 'Drag over trees and rocks, or start on a road to take up roads. Two fingers move the map.', misty || c.coins > s.coins, false));
     }
   }
 

@@ -22,7 +22,7 @@ export function buildPanel(p: Page): string {
   return `
     <div class="pair">
       ${button('road', `${icon('road')}<b>Road</b><small>${ROAD_COST} coins a tile, bridges ${BRIDGE_COST}. Drag to draw.</small>`, { cls: 'btn tool' })}
-      ${button('clear', `${icon('hammer')}<b>Clear</b><small>Trees ${CLEAR_COST} coins, rocks ${ROCK_COST}. Drag over an area.</small>`, { cls: 'btn tool' })}
+      ${button('clear', `${icon('hammer')}<b>Clear</b><small>Trees ${CLEAR_COST} coins, rocks ${ROCK_COST}. Drag over an area, or along roads.</small>`, { cls: 'btn tool' })}
       ${button('move', `${icon('map')}<b>Move</b><small>Free. Pick a building up and set it down elsewhere.</small>`, { cls: 'btn tool' })}
     </div>
     ${tabs('buildTab', TABS, v.buildTab)}

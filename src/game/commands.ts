@@ -144,43 +144,51 @@ export function clearTile(state: GameState, i: number): Result {
   if (isTree(terrain, state.tiles, i) || isRock(terrain, state.tiles, i)) return clearArea(state, [i]);
   if (state.tiles[i] !== Overlay.road) return no('There is nothing to clear.');
   if (tileY(i) === HIGHWAY_Y) return no('The highway belongs to the shogun. Leave it be.');
-  const s = draftOf(state);
-  s.tiles = state.tiles.slice();
-  s.tiles[i] = Overlay.cleared;
-  s.coins += Math.floor(ROAD_COST / 2);
-  s.layoutRev++;
-  return { ok: true, state: s };
+  return clearArea(state, [i], true);
 }
 
 export interface Clearing {
   tiles: number[];
   trees: number;
   rocks: number;
+  roads: number;
+  /** What it costs. */
   coins: number;
+  /** What comes back for roads taken up. */
+  refund: number;
 }
 
-/** What clearing these tiles would take. Only trees and rock on your own land count; roads and buildings are left alone. */
-export function clearing(state: GameState, area: readonly number[]): Clearing {
+const ownRoad = (state: GameState, i: number): boolean => state.tiles[i] === Overlay.road && tileY(i) !== HIGHWAY_Y;
+
+/**
+ * What clearing these tiles would take, on your own land only. It is either trees and rock or, with
+ * `roads`, only roads, so that felling a wood never eats the road beside it. Buildings are left alone.
+ */
+export function clearing(state: GameState, area: readonly number[], roads = false): Clearing {
   const terrain = terrainFor(state.seed);
   const { occupied } = layoutOf(state);
-  const c: Clearing = { tiles: [], trees: 0, rocks: 0, coins: 0 };
+  const c: Clearing = { tiles: [], trees: 0, rocks: 0, roads: 0, coins: 0, refund: 0 };
   for (const i of area) {
     if (occupied[i] || !state.plots[plotOf(tileX(i), tileY(i))]) continue;
-    if (isTree(terrain, state.tiles, i)) c.trees++;
+    if (roads) {
+      if (!ownRoad(state, i)) continue;
+      c.roads++;
+    } else if (isTree(terrain, state.tiles, i)) c.trees++;
     else if (isRock(terrain, state.tiles, i)) c.rocks++;
     else continue;
     c.tiles.push(i);
   }
   c.coins = c.trees * CLEAR_COST + c.rocks * ROCK_COST;
+  c.refund = c.roads * Math.floor(ROAD_COST / 2);
   return c;
 }
 
-export function clearArea(state: GameState, area: readonly number[]): Result {
-  const c = clearing(state, area);
-  if (!c.tiles.length) return no(area.some((i) => !state.plots[plotOf(tileX(i), tileY(i))]) ? 'You do not own that land yet. Put the tool away and tap the misty land to buy it.' : 'There are no trees or rocks there.');
+export function clearArea(state: GameState, area: readonly number[], roads = false): Result {
+  const c = clearing(state, area, roads);
+  if (!c.tiles.length) return no(area.some((i) => !state.plots[plotOf(tileX(i), tileY(i))]) ? 'You do not own that land yet. Put the tool away and tap the misty land to buy it.' : roads ? 'Only your own roads can be taken up.' : 'There are no trees or rocks there. To take up roads, start the drag on a road.');
   if (state.coins < c.coins) return no(`Clearing that costs ${c.coins} coins.`);
   const s = draftOf(state);
-  s.coins -= c.coins;
+  s.coins += c.refund - c.coins;
   s.stock.wood += c.trees * CLEAR_WOOD;
   s.stock.ore += c.rocks * ROCK_ORE;
   s.tiles = state.tiles.slice();
