@@ -35,7 +35,8 @@ export function looksOf(look: number): { robe: string; hat: Hat; hair: string; s
   };
 }
 
-export function drawWalker(l: WalkerLook): Drawn {
+/** `seated` leaves out the legs and shadow, for somebody in a saddle. */
+export function drawWalker(l: WalkerLook, seated = false): Drawn {
   const px = new Pixels(26, 34);
   const robe = hex(l.robe), skin = hex(l.skin), hair = hex(l.hair);
   const x = 8;
@@ -44,10 +45,12 @@ export function drawWalker(l: WalkerLook): Drawn {
   const trousers = shade(robe, 0.58);
   // Legs
   const [back, front] = l.pose === 'stepA' ? [-2, 3] : l.pose === 'stepB' ? [2, -1] : [0, 0];
-  px.rect(x + 2 + back, 25, 3, 4, shade(trousers, 0.8));
-  px.rect(x + 6 + front, 25, 3, 4, trousers);
-  px.rect(x + 2 + back, 29, 4, 1, hex('#c9a97a'));
-  px.rect(x + 6 + front, 29, 4, 1, hex('#dcc090'));
+  if (!seated) {
+    px.rect(x + 2 + back, 25, 3, 4, shade(trousers, 0.8));
+    px.rect(x + 6 + front, 25, 3, 4, trousers);
+    px.rect(x + 2 + back, 29, 4, 1, hex('#c9a97a'));
+    px.rect(x + 6 + front, 29, 4, 1, hex('#dcc090'));
+  }
   // Robe
   for (let j = 0; j < 12; j++) {
     const w = j < 2 ? 8 : j < 8 ? 9 : 10;
@@ -106,7 +109,7 @@ export function drawWalker(l: WalkerLook): Drawn {
   }
   if (l.sword) px.line(x - 3, y + 21, x + 8, y + 16, hex('#3a3342'), 1);
   px.outline(INK, 0.72);
-  px.shadow(x + 6, 29, 8, 3);
+  if (!seated) px.shadow(x + 6, 29, 8, 3);
   return { px, ax: x + 5, ay: 30 };
 }
 

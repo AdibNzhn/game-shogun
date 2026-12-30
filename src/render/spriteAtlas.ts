@@ -13,6 +13,7 @@ import type { RGB } from './pixels';
 import { drawBuilding, drawField, drawRock, drawTree } from './proceduralBuildings';
 import type { Drawn, TreeKind } from './proceduralBuildings';
 import { drawBeast, drawPet, drawSoldier, drawWalker } from './proceduralFolk';
+import { drawRider } from './proceduralMounts';
 import type { WalkerLook } from './proceduralFolk';
 import { drawGajah, drawMelayu, drawPalm } from './proceduralMelayu';
 
@@ -125,6 +126,11 @@ export class SpriteAtlas {
 
   walker(look: WalkerLook): Sprite {
     return this.keep(`w:${look.robe}:${look.hat}:${look.hair}:${look.skin}:${look.pose}:${look.load}:${look.sword}`, () => drawWalker(look));
+  }
+
+  /** A villager in the saddle. */
+  rider(look: WalkerLook, mount: string, step: number): Sprite {
+    return this.keep(`h:${mount}:${step}:${look.robe}:${look.hat}:${look.hair}:${look.skin}:${look.load}:${look.sword}`, () => drawRider(look, mount, step));
   }
 
   pet(id: string, step: number): Sprite {

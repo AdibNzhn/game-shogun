@@ -5,6 +5,7 @@
  * and buildings live in one depth-sorted list that is rebuilt only when the layout
  * changes; each frame culls it to the screen and merges in whoever is walking.
  */
+import { saddleHeight } from './proceduralMounts';
 import { BUILDINGS } from '../game/data';
 import { HEROES } from '../game/heroes';
 import { hash2 } from '../game/rng';
@@ -29,6 +30,8 @@ const CHUNK_HEAD = 34;
 const CHUNK_BUDGET = 3;
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 4;
+/** How near the camera comes to somebody it was asked to find. */
+const CLOSE = 2.6;
 
 export interface Camera {
   x: number;
@@ -42,6 +45,8 @@ export interface VillageView {
   tool: { kind: 'none' } | { kind: 'build'; id: BuildingId } | { kind: 'road'; line: number[]; bad: boolean } | { kind: 'clear'; tiles: number[]; bad: boolean } | { kind: 'move'; id: number | null };
   selectedBuilding: number | null;
   selectedVillager: number | null;
+  /** Somebody the camera stays with, and since when. */
+  track: { id: number; since: number } | null;
   hoverPlot: number;
   weather: WeatherId;
   /** The state one step ago and how far we are past it, for smooth walking. */
@@ -109,6 +114,9 @@ export class VillageRenderer {
   private readonly glow: HTMLCanvasElement;
   private readonly halves = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   private far = false;
+  /** The picked-out villager, drawn again over everything so that no crowd or roof hides them. */
+  private focus: { x: number; y: number; top: number; name: string; draw: (() => void) | null } | null = null;
+  private lastDraw = 0;
   private artRev = 0;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)');
   /** Numbers for the performance read-out. */
@@ -169,6 +177,40 @@ export class VillageRenderer {
   centreOn(x: number, y: number): void {
     [this.camera.x, this.camera.y] = project(x + 0.5, y + 0.5);
     this.clamp();
+  }
+
+  /** Glide towards somebody, near enough to tell them from their neighbours. */
+  private chase(s: GameState, view: VillageView, layout: Layout, now: number): void {
+    const dt = Math.min(0.1, Math.max(0, (now - this.lastDraw) / 1000));
+    this.lastDraw = now;
+    const v = view.track && s.villagers.find((o) => o.id === view.track?.id);
+    if (!v) return;
+    const at = this.seatOf(v, this.eased(view, v)) ?? this.doorOf(s, v);
+    const [x, y] = project(at.x + 0.5, at.y + 0.5);
+    const k = this.calm.matches ? 1 : 1 - Math.exp(-dt * 7);
+    const { camera } = this;
+    camera.x += (x - camera.x) * k;
+    camera.y += (y - 14 - layout.terrain.height[tileAt(Math.round(at.x), Math.round(at.y))] * LIFT - camera.y) * k;
+    // Only on arrival: after that the wheel is the player's.
+    if (now - (view.track?.since ?? 0) < 900 && camera.zoom < CLOSE) camera.zoom += (CLOSE - camera.zoom) * k;
+    this.clamp();
+  }
+
+  /** The building somebody is inside, or where they stand. */
+  private doorOf(s: GameState, v: Villager): { x: number; y: number; building: Building | null } {
+    let b = v.task.kind === 'work' && v.workId !== null ? this.sites.get(v.workId) : undefined;
+    if (!b && v.task.kind === 'rest') {
+      let least = 3.5;
+      for (const o of s.buildings) {
+        if (!BUILDINGS[o.kind].beds) continue;
+        const half = BUILDINGS[o.kind].size / 2 - 0.5;
+        const d = Math.hypot(o.x + half - v.x, o.y + half - v.y);
+        if (d < least) { least = d; b = o; }
+      }
+    }
+    if (!b) return { x: v.x, y: v.y, building: null };
+    const half = BUILDINGS[b.kind].size / 2 - 0.5;
+    return { x: b.x + half, y: b.y + half, building: b };
   }
 
   private clamp(): void {
@@ -399,6 +441,7 @@ export class VillageRenderer {
     this.resize();
     const { ctx, camera } = this;
     const layout = layoutOf(s);
+    this.chase(s, view, layout, now);
     const season = seasonOf(s.day);
     const scale = camera.zoom * this.dpr;
     const w = this.canvas.width / scale, h = this.canvas.height / scale;
@@ -446,6 +489,7 @@ export class VillageRenderer {
     this.drawNight(s, inView, left, top, w, h);
     this.drawBadges(s, layout, inView, now);
     this.drawFloaters(layout, now);
+    this.drawFocus(s, layout, view, left, top, w, h, now);
     this.drawWeather(season, view.weather, now);
   }
 
@@ -592,38 +636,29 @@ export class VillageRenderer {
     };
     const stride = (id: number, moving: boolean): Pose => (!moving ? 'stand' : (['stand', 'stepA', 'stand', 'stepB'] as const)[(beat + id) % 4]);
 
-    const was = this.placesIn(view.before);
-    const ease = <T extends { id: number; x: number; y: number }>(w: T): { x: number; y: number } => {
-      const p = was.get(w.id);
-      if (!p || Math.abs(p.x - w.x) + Math.abs(p.y - w.y) > 2.5) return w;
-      return { x: p.x + (w.x - p.x) * view.blend, y: p.y + (w.y - p.y) * view.blend };
-    };
+    const chosen = view.track?.id ?? view.selectedVillager;
+    this.focus = null;
     for (const v of s.villagers) {
-      const seat = this.seatOf(v, ease(v));
+      const seat = this.seatOf(v, this.eased(view, v));
       if (!seat) continue;
       const [px, py] = stand(seat.x, seat.y);
       if (!inView(px, py)) continue;
       const moving = v.path.length > v.leg && !seat.working;
       const look = villagerLook(v, seat.working && beat % 6 < 3 ? 'work' : stride(v.id, moving));
-      const sprite = this.atlas.walker(look);
-      out.push({
-        depth: seat.x + seat.y + 1.02,
-        draw: () => {
-          if (view.selectedVillager === v.id) {
-            ctx.strokeStyle = '#fff3b0';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.ellipse(px, py, 11, 5.5, 0, 0, 7);
-            ctx.stroke();
-          }
-          if (v.gear.pet) put(this.atlas.pet(v.gear.pet, moving && beat % 2 ? 1 : 0), px - v.dir * 15, py + (GEAR[v.gear.pet].attack ? -26 : 1), v.dir);
-          put(sprite, px, py, v.dir);
-          if (v.task.kind === 'deliver') ctx.drawImage(iconImage(v.task.good), px - 5, py - 41);
-        },
-      });
+      // Nobody hoes a field from the saddle.
+      const mount = seat.working ? null : v.gear.mount;
+      const sprite = mount ? this.atlas.rider(look, mount, moving && (beat + v.id) % 2 ? 1 : 0) : this.atlas.walker(look);
+      const rise = saddleHeight(mount);
+      const draw = (): void => {
+        if (v.gear.pet) put(this.atlas.pet(v.gear.pet, moving && beat % 2 ? 1 : 0), px - v.dir * (mount ? 28 : 15), py + (GEAR[v.gear.pet].attack ? -26 : 1), v.dir);
+        put(sprite, px, py, v.dir);
+        if (v.task.kind === 'deliver') ctx.drawImage(iconImage(v.task.good), px - 5, py - 41 - rise);
+      };
+      if (v.id === chosen) this.focus = { x: px, y: py, top: py - 32 - rise - (v.task.kind === 'deliver' ? 12 : 0), name: v.name, draw };
+      out.push({ depth: seat.x + seat.y + 1.02, draw });
     }
     for (const t of s.travellers) {
-      const at = ease(t);
+      const at = this.eased(view, t);
       const [px, py] = stand(at.x + sway(t.id, 1), at.y + sway(t.id, 2));
       if (!inView(px, py)) continue;
       const sprite = this.atlas.walker(travellerLook(t, stride(t.id, t.wait <= 0)));
@@ -636,6 +671,13 @@ export class VillageRenderer {
       });
     }
     return out.sort((a, b) => a.depth - b.depth);
+  }
+
+  /** Where a walker is between one step and the next. */
+  private eased(view: VillageView, w: { id: number; x: number; y: number }): { x: number; y: number } {
+    const p = this.placesIn(view.before).get(w.id);
+    if (!p || Math.abs(p.x - w.x) + Math.abs(p.y - w.y) > 2.5) return w;
+    return { x: p.x + (w.x - p.x) * view.blend, y: p.y + (w.y - p.y) * view.blend };
   }
 
   private places: { of: GameState; map: Map<number, { x: number; y: number }> } | null = null;
@@ -661,6 +703,65 @@ export class VillageRenderer {
   }
 
   // -------------------------------------------------------------- overlays
+
+  /** Pick one person out of the crowd: a moment of dimmed surroundings, then an arrow and their name. */
+  private drawFocus(s: GameState, layout: Layout, view: VillageView, left: number, top: number, w: number, h: number, now: number): void {
+    const id = view.track?.id ?? view.selectedVillager;
+    const v = id === null ? undefined : s.villagers.find((o) => o.id === id);
+    if (!v || v.task.kind === 'away') return;
+    let f = this.focus;
+    if (!f) {
+      // Indoors: point at the roof they are under.
+      const { building: b } = this.doorOf(s, v);
+      const o = b && this.statics.find((q) => q.building?.id === b.id);
+      if (!b || !o) return;
+      this.diamond(b.x, b.y, sizeOf(b.kind), layout.terrain.height[tileAt(b.x, b.y)], 'rgba(255,240,170,.35)', '#fff3b0');
+      f = { x: Math.round(o.x), y: Math.round(o.y) - 14, top: Math.round(o.y - o.sprite.ay) + 6, name: `${v.name}, ${v.task.kind === 'rest' ? 'asleep' : 'inside'}`, draw: null };
+    }
+    const { ctx } = this;
+    const age = view.track ? now - view.track.since : Infinity;
+    const veil = Math.max(0, Math.min(1, (3200 - age) / 700)) * 0.58;
+    if (veil > 0) {
+      const r = f.draw ? 34 : 62;
+      ctx.fillStyle = `rgba(18,16,34,${veil})`;
+      ctx.beginPath();
+      ctx.rect(left - 2, top - 2, w + 4, h + 4);
+      ctx.ellipse(f.x, f.y - (f.draw ? 14 : 10), r, r, 0, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+    }
+    if (f.draw) {
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#d63c30';
+      ctx.fillStyle = 'rgba(255,240,150,.55)';
+      ctx.beginPath();
+      ctx.ellipse(f.x, f.y, 15, 7.5, 0, 0, 7);
+      ctx.fill();
+      ctx.stroke();
+      f.draw();
+    }
+    // The label keeps its size on screen however far out the map is.
+    const k = 1 / this.camera.zoom;
+    const bob = this.calm.matches ? 0 : Math.abs(Math.sin(now / 260)) * 5 * k;
+    const tip = f.top - 2 * k - bob;
+    ctx.beginPath();
+    ctx.moveTo(f.x, tip);
+    ctx.lineTo(f.x - 10 * k, tip - 13 * k);
+    ctx.lineTo(f.x + 10 * k, tip - 13 * k);
+    ctx.closePath();
+    ctx.fillStyle = '#ffd24a';
+    ctx.fill();
+    ctx.lineWidth = 2 * k;
+    ctx.strokeStyle = '#2c1f1f';
+    ctx.stroke();
+    ctx.font = `${16 * k}px 'DotGothic16', monospace`;
+    ctx.textBaseline = 'middle';
+    const wide = ctx.measureText(f.name).width + 14 * k;
+    const y = f.top - 45 * k;
+    ctx.fillStyle = '#22315f';
+    ctx.fillRect(f.x - wide / 2, y, wide, 24 * k);
+    ctx.fillStyle = '#fff6e0';
+    ctx.fillText(f.name, f.x - wide / 2 + 7 * k, y + 12 * k);
+  }
 
   private drawLevel(o: Static): void {
     const n = (o.building as Building).level;

@@ -38,7 +38,7 @@ import { bindMap } from './controls';
 import { button, each, esc, many, price, render } from './html';
 import { dock, goalCard, raidCard, toolBar, topBar } from './hud';
 import { Minimap } from './minimap';
-import { peoplePanel, villagerPanel } from './peoplePanel';
+import { doing, peoplePanel, villagerPanel } from './peoplePanel';
 import { journeysPanel, studyPanel, tradePanel } from './tradePanels';
 import { newView } from './view';
 import type { Page, PanelId, View } from './view';
@@ -109,8 +109,8 @@ export class App {
       <div class="veil" id="start"></div>`;
     this.village = new VillageRenderer(this.at('village') as HTMLCanvasElement, atlas);
     this.field = new BattleRenderer(this.at('battle') as HTMLCanvasElement, atlas);
-    this.map = new Minimap(this.at('mini') as HTMLCanvasElement, (x, y) => this.village.centreOn(x, y));
-    this.seen = { hover: -1, tool: { kind: 'none' }, selectedBuilding: null, selectedVillager: null, hoverPlot: -1, weather: 'clear', before: state, blend: 1 };
+    this.map = new Minimap(this.at('mini') as HTMLCanvasElement, (x, y) => { this.seen.track = null; this.village.centreOn(x, y); });
+    this.seen = { hover: -1, tool: { kind: 'none' }, selectedBuilding: null, selectedVillager: null, track: null, hoverPlot: -1, weather: 'clear', before: state, blend: 1 };
     this.applySettings();
     this.bind();
     if (window.innerWidth < 760) this.view.goalOpen = false;
@@ -152,7 +152,8 @@ export class App {
 
     const { village } = this;
     bindMap(village.canvas, {
-      pan: (dx, dy) => village.pan(dx, dy),
+      // Dragging the map lets go of whoever it was following.
+      pan: (dx, dy) => { this.seen.track = null; village.pan(dx, dy); },
       zoom: (f, x, y) => village.zoomAt(f, x, y),
       hover: (x, y) => this.hover(x, y),
       leave: () => { if (!this.carrying()) { this.seen.hover = -1; this.seen.hoverPlot = -1; } },
@@ -238,6 +239,7 @@ export class App {
   private tap(x: number, y: number, touch: boolean): void {
     audio.unlock();
     const { view } = this;
+    this.seen.track = null;
     this.hover(x, y);
     const layout = layoutOf(this.state);
     const tile = this.village.pick(x, y, layout);
@@ -398,6 +400,7 @@ export class App {
       case 'close': view.panel = null; view.building = null; view.villager = null; break;
       case 'building': case 'villager': this.follow(name, id); break;
       case 'back': this.back(); break;
+      case 'letGo': this.seen.track = null; break;
       case 'honour': view.peopleTab = 'ranking'; view.rankBy = a as View['rankBy']; view.shown = 40; this.open('people'); break;
       case 'speed': view.speed = id; audio.play('click'); break;
       case 'goal': view.goalOpen = !view.goalOpen; break;
@@ -445,7 +448,11 @@ export class App {
       case 'gift': this.run(giveGift(s, id, b as GoodId), 'level'); break;
       case 'find': {
         const v = s.villagers.find((o) => o.id === id);
-        if (v) this.village.centreOn(v.x, v.y);
+        if (!v) break;
+        if (v.task.kind === 'away') { this.toast(`${v.name} is away on a journey.`); break; }
+        this.seen.track = { id, since: performance.now() };
+        // On a phone the panel would cover the very person it is about.
+        if (window.innerWidth < 760) this.act('close', '', '');
         break;
       }
 
@@ -775,6 +782,7 @@ export class App {
     seen.blend = this.owed / STEP;
     seen.selectedBuilding = view.tool.kind === 'move' ? view.tool.id : view.panel === 'building' ? view.building : null;
     seen.selectedVillager = view.panel === 'villager' ? view.villager : null;
+    if (seen.track && ((view.panel && !(view.panel === 'villager' && view.villager === seen.track.id)) || view.tool.kind !== 'none')) seen.track = null;
     seen.weather = forecast(this.state);
     seen.tool = view.tool.kind === 'road' ? { kind: 'road', line: this.stroke?.line ?? [], bad: this.stroke ? this.roadCost(this.stroke.line) > this.state.coins : false }
       : view.tool.kind === 'clear' ? { kind: 'clear', ...this.marked() } : view.tool;
@@ -792,6 +800,7 @@ export class App {
 
   private steer(dt: number): void {
     if (!this.held.size) return;
+    this.seen.track = null;
     const h = (k: string, w: string): number => (this.held.has(k) || this.held.has(w) ? 1 : 0);
     const speed = 620 * dt;
     this.village.pan((h('arrowleft', 'a') - h('arrowright', 'd')) * speed, (h('arrowup', 'w') - h('arrowdown', 's')) * speed);
@@ -814,7 +823,7 @@ export class App {
     render(this.at('dock'), dock(s, v, TECH_IDS.some((t) => studyProblem(s, t) === null)));
     render(this.at('goal'), goalCard(s, v));
     render(this.at('auto'), autoButton(s, v.panel === 'auto'));
-    render(this.at('raid'), v.panel ? '' : raidCard(s));
+    render(this.at('raid'), v.panel || this.seen.track ? '' : raidCard(s));
     this.map.draw(s, this.village.viewCorners());
     const panel = this.at('panel');
     panel.hidden = v.panel === null;
@@ -896,9 +905,13 @@ export class App {
     const { state: s, view: v } = this;
     const el = this.at('tool');
     const { tool } = v;
-    el.hidden = tool.kind === 'none' || v.panel !== null;
+    const track = this.seen.track && s.villagers.find((o) => o.id === this.seen.track?.id);
+    el.hidden = (tool.kind === 'none' && !track) || v.panel !== null;
     this.at('village').classList.toggle('tool', tool.kind !== 'none');
-    if (tool.kind === 'none') return;
+    if (tool.kind === 'none') {
+      if (track) render(el, `<span class="what"><b>${esc(track.name)}</b><small>${doing(s, track)}</small></span>${button('villager', 'Details', { a: track.id })}${button('letGo', 'Stop following')}`);
+      return;
+    }
     if (tool.kind === 'build') {
       const i = this.seen.hover;
       const cost = buildPrice(s, tool.id, i >= 0 ? tileX(i) : undefined, i >= 0 ? tileY(i) : undefined);
